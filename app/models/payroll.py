@@ -1,0 +1,106 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Optional
+
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
+from pymongo import IndexModel
+
+from app.models.base import Base
+from app.schemas.index import PayrollStatus
+
+
+class Payroll(Base):
+
+    payroll_month: int = Field(
+        ...,
+        ge=1,
+        le=12,
+        alias="payrollMonth",
+    )
+
+    payroll_year: int = Field(
+        ...,
+        ge=2000,
+        alias="payrollYear",
+    )
+
+    period_start: date = Field(
+        ...,
+        alias="periodStart",
+    )
+
+    period_end: date = Field(
+        ...,
+        alias="periodEnd",
+    )
+
+    status: PayrollStatus = Field(
+        default=PayrollStatus.DRAFT,
+    )
+
+    total_workers: int = Field(
+        default=0,
+        alias="totalWorkers",
+        ge=0,
+    )
+
+    total_production: Decimal = Field(
+        default=Decimal("0"),
+        alias="totalProduction",
+        ge=0,
+    )
+
+    total_gross_amount: Decimal = Field(
+        default=Decimal("0"),
+        alias="totalGrossAmount",
+        ge=0,
+    )
+
+    total_deduction: Decimal = Field(
+        default=Decimal("0"),
+        alias="totalDeduction",
+        ge=0,
+    )
+
+    total_net_amount: Decimal = Field(
+        default=Decimal("0"),
+        alias="totalNetAmount",
+        ge=0,
+    )
+
+    generated_by: PydanticObjectId = Field(
+        ...,
+        alias="generatedBy",
+    )
+
+    generated_at: Optional[datetime] = Field(
+        default=None,
+        alias="generatedAt",
+    )
+
+    class Settings:
+        name = "payrolls"
+        keep_nulls = False
+
+        indexes = [
+            IndexModel(
+                [
+                    ("payrollYear", 1),
+                    ("payrollMonth", 1),
+                ],
+                unique=True,
+            ),
+            IndexModel(
+                [("status", 1)],
+            ),
+            IndexModel(
+                [("generatedAt", -1)],
+            ),
+        ]
+
+    model_config = ConfigDict(
+        validate_by_name=True,
+        validate_by_alias=True,
+        arbitrary_types_allowed=True,
+    )

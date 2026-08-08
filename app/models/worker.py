@@ -1,0 +1,103 @@
+from datetime import date
+from typing import Optional
+
+from beanie import PydanticObjectId
+from pydantic import Field, ConfigDict
+from pymongo import IndexModel
+
+from app.models.base import Base
+from app.schemas.index import (
+    Gender,
+    PoliceVerificationStatus,
+    WorkerStatus,
+)
+
+
+class Worker(Base):
+    name: str = Field(
+        ...,
+        min_length=2,
+        max_length=150,
+    )
+
+    cnic: str = Field(
+        ...,
+        min_length=5,
+        max_length=30,
+    )
+
+    date_of_joining: date = Field(
+        ...,
+        alias="dateOfJoining",
+    )
+
+    date_of_birth: Optional[date] = Field(
+        default=None,
+        alias="dateOfBirth",
+    )
+
+    father_husband_name: Optional[str] = Field(
+        default=None,
+        alias="fatherHusbandName",
+        max_length=150,
+    )
+
+    department_id: PydanticObjectId = Field(
+        ...,
+        alias="departmentId",
+    )
+
+    skill: Optional[str] = Field(
+        default=None,
+        max_length=150,
+    )
+
+    contact_number: Optional[str] = Field(
+        default=None,
+        alias="contactNumber",
+        max_length=30,
+    )
+
+    gender: Optional[Gender] = Field(
+        default=None,
+    )
+
+    address: Optional[str] = Field(
+        default=None,
+        max_length=500,
+    )
+
+    police_verification: PoliceVerificationStatus = Field(
+        default=PoliceVerificationStatus.NO,
+        alias="policeVerification",
+    )
+
+    status: WorkerStatus = Field(
+        default=WorkerStatus.ACTIVE,
+    )
+
+    class Settings:
+        name = "workers"
+        keep_nulls = False
+
+        indexes = [
+            IndexModel(
+                [("cnic", 1)],
+                unique=True,
+            ),
+            IndexModel(
+                [("departmentId", 1)],
+            ),
+            IndexModel(
+                [("status", 1)],
+            ),
+            IndexModel(
+                [("name", 1)],
+            ),
+        ]
+
+    model_config = ConfigDict(
+        validate_by_name=True,
+        validate_by_alias=True,
+        arbitrary_types_allowed=True,
+    )

@@ -1,0 +1,23 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+class Settings(BaseSettings):
+    APP_NAME: str = "Payroll API Service"
+
+    # database variables
+    DB_URI: str
+    DEV_MONGODB_NAME: str
+    PROD_MONGODB_NAME: str
+
+    # JWT KEYS
+    JWT_SECRET: str
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        env_file_encoding='utf-8'
+    )
+
+
+settings = Settings() # type: ignore
