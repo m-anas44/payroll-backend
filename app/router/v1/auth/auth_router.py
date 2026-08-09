@@ -8,7 +8,7 @@ from app.schemas.v1.auth import (
 )
 from app.services.v1.auth_service import auth_service
 
-router = APIRouter(prefix="/v1/auth", tags=["Authentication"])
+router = APIRouter()
 
 
 @router.post(

@@ -21,9 +21,10 @@ class AuthService:
 
     async def register(self, payload: RegisterRequest) -> RegisterResponse:
         normalized_email = payload.email.lower()
+        role = payload.role
 
         # Check if email exists
-        existing_user = await auth_repository.get_user_by_email(normalized_email)
+        existing_user = await auth_repository.get_user(normalized_email, role)
         if existing_user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -31,7 +32,7 @@ class AuthService:
             )
 
         # Enforce security rule: Public registration cannot create ADMIN users
-        role = payload.role if payload.role != UserRole.ADMIN else UserRole.OPERATOR
+        role = payload.role if payload.role != UserRole.ADMIN else UserRole.DATA_ENTRY_OPERATOR
 
         # Hash password using Argon2
         hashed_pw = hash_password(payload.password)
@@ -43,7 +44,6 @@ class AuthService:
             password_hash=hashed_pw,
             role=role,
             status=Status.ACTIVE,
-            department_ids=payload.department_ids,
         )
 
         saved_user = await auth_repository.create_user(user)
@@ -54,7 +54,6 @@ class AuthService:
             email=saved_user.email,
             role=saved_user.role,
             status=saved_user.status,
-            departmentIds=[str(dept_id) for dept_id in saved_user.department_ids],
             createdAt=saved_user.created_at,
         )
 
@@ -68,7 +67,6 @@ class AuthService:
         invalid_credentials_exc = HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
-            headers={"WWW-Authenticate": "Bearer"},
         )
 
         if not user:
@@ -101,7 +99,6 @@ class AuthService:
 
         return LoginResponse(
             accessToken=access_token,
-            tokenType="bearer",
             user=user_summary,
         )
 

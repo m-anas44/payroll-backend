@@ -10,7 +10,7 @@ class RegisterRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     email: EmailStr = Field(...)
     password: str = Field(..., min_length=8, max_length=128)
-    role: Optional[UserRole] = Field(default=UserRole.DATA_ENTRY_OPERATOR)
+    role: Optional[UserRole] = Field(default=UserRole.OPERATOR)
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -33,8 +33,9 @@ class RegisterResponse(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr = Field(...)
-    password: str = Field(...)
+    email: EmailStr
+    role: UserRole
+    password: str
 
 
 class UserSummary(BaseModel):
@@ -47,7 +48,6 @@ class UserSummary(BaseModel):
 
 class LoginResponse(BaseModel):
     access_token: str = Field(..., alias="accessToken")
-    token_type: str = Field(default="bearer", alias="tokenType")
     user: UserSummary
 
     model_config = ConfigDict(

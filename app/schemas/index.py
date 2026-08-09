@@ -3,7 +3,7 @@ from enum import Enum
 
 class UserRole(str, Enum):
     ADMIN = "admin"
-    DATA_ENTRY_OPERATOR = "data_entry_operator"
+    OPERATOR = "operator"
 
 
 class Status(str, Enum):
