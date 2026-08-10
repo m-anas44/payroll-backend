@@ -29,7 +29,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 def create_access_token(
-    subject: str,
+    user_id: str,
     role: str,
     expires_delta: Optional[timedelta] = None,
 ) -> str:
@@ -42,7 +42,7 @@ def create_access_token(
         )
 
     to_encode: Dict[str, Any] = {
-        "sub": subject,
+        "user_id": user_id,
         "role": role,
         "exp": expire,
         "iat": datetime.now(timezone.utc),
@@ -82,12 +82,11 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user_id = payload.get("sub")
+    user_id = payload.get("user_id")
     if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token payload",
-            headers={"WWW-Authenticate": "Bearer"},
         )
 
     user = await User.get(user_id)
@@ -95,7 +94,6 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
-            headers={"WWW-Authenticate": "Bearer"},
         )
 
     if user.status != Status.ACTIVE:

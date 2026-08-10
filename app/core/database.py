@@ -36,6 +36,28 @@ def get_all_document_models():
     return all_models
 
 
+async def seed_initial_admin():
+    """
+    Checks if an ADMIN user exists. If not, seeds the initial ADMIN account
+    using environment settings.
+    """
+    from app.models.user import User
+    from app.schemas.index import UserRole, Status
+    from app.core.security import hash_password
+
+    admin_exists = await User.find_one(User.role == UserRole.ADMIN)
+    if not admin_exists:
+        print(f"🔑 No ADMIN user found. Seeding initial admin: {settings.FIRST_ADMIN_EMAIL}")
+        admin_user = User(
+            name=getattr(settings, "FIRST_ADMIN_NAME", "System Admin"),
+            email=settings.FIRST_ADMIN_EMAIL.lower(),
+            password_hash=hash_password(settings.FIRST_ADMIN_PASSWORD),
+            role=UserRole.ADMIN,
+            status=Status.ACTIVE,
+        )
+        await admin_user.insert()
+        print("✅ Initial ADMIN user seeded successfully!")
+
 @asynccontextmanager
 async def init_db():
     try:
@@ -61,6 +83,8 @@ async def init_db():
         
         await init_beanie(database=db, document_models=models)
         print("Beanie initialized successfully!")
+
+        await seed_initial_admin()
 
         yield
 

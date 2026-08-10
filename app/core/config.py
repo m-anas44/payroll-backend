@@ -8,6 +8,11 @@ class Settings(BaseSettings):
     DEV_MONGODB_NAME: str
     PROD_MONGODB_NAME: str
 
+    # Admin credentials
+    FIRST_ADMIN_NAME: str
+    FIRST_ADMIN_EMAIL: str
+    FIRST_ADMIN_PASSWORD: str
+
     # JWT KEYS
     JWT_SECRET: str
     JWT_ALGORITHM: str = "HS256"
