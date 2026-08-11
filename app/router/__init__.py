@@ -1,15 +1,10 @@
 from fastapi import APIRouter, Depends
 
-# =====================================================================
-# CORE MIDDLEWARE & CORE DEPENDENCIES
-# =====================================================================
 # from app.core.middleware.rate_limiter import RateLimiter
 
-# =====================================================================
-# STATIC ROUTES & INFRASTRUCTURE
-# =====================================================================
-from app.router.v1.auth.auth_router import router as auth_router
 
+from app.router.v1.auth.auth_router import router as auth_router
+from app.router.v1.admin.department_router import router as admin_department_router
 
 # Initialize the primary application API router
 api_router = APIRouter()
@@ -20,3 +15,9 @@ api_router = APIRouter()
 # dependencies=[Depends(RateLimiter())]
 
 api_router.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
+
+# =====================================================================
+# ADMIN ROUTES
+# =====================================================================
+
+api_router.include_router(admin_department_router, prefix="/api/auth", tags=["Admin - Departments"])
