@@ -1,5 +1,6 @@
 from typing import Optional, List
-from beanie import PydanticObjectId, QuerySet
+from beanie import PydanticObjectId
+from beanie.odm.queries.find import FindMany
 from beanie.operators import RegEx, Or
 
 from app.models.department import Department
@@ -7,6 +8,28 @@ from app.schemas.index import Status
 
 
 class DepartmentRepository:
+    def _build_filter_query(
+            self,
+            status: Optional[Status] = None,
+            search: Optional[str] = None,
+        ) -> FindMany[Department]:
+            conditions = []
+    
+            if status:
+                conditions.append(Department.status == status)
+    
+            if search and search.strip():
+                search_regex = search.strip()
+                conditions.append(
+                    Or(
+                        RegEx(Department.name, search_regex, "i"),
+                        RegEx(Department.code, search_regex, "i"),
+                    )
+                )
+    
+            if conditions:
+                return Department.find(*conditions)
+            return Department.find_all()
 
     async def create_department(self, department: Department) -> Department:
         return await department.insert()
@@ -43,29 +66,6 @@ class DepartmentRepository:
 
     async def delete_department(self, department: Department) -> None:
         await department.delete()
-
-    def _build_filter_query(
-        self,
-        status: Optional[Status] = None,
-        search: Optional[str] = None,
-    ) -> QuerySet[Department]:
-        conditions = []
-
-        if status:
-            conditions.append(Department.status == status)
-
-        if search and search.strip():
-            search_regex = search.strip()
-            conditions.append(
-                Or(
-                    RegEx(Department.name, search_regex, "i"),
-                    RegEx(Department.code, search_regex, "i"),
-                )
-            )
-
-        if conditions:
-            return Department.find(*conditions)
-        return Department.find_all()
 
 
 department_repository = DepartmentRepository()

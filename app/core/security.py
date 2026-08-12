@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
+from beanie import PydanticObjectId
 
 import jwt
 from argon2 import PasswordHasher
@@ -9,7 +10,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from app.core.config import settings
 from app.models.user import User
-from app.schemas.index import Status
+from app.schemas.index import Status, UserRole
 
 ph = PasswordHasher()
 security = HTTPBearer()
@@ -71,7 +72,10 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> User:
-    """Reusable FastAPI dependency for protected routes."""
+    """
+    Shared FastAPI dependency accessible by BOTH ADMIN and OPERATOR roles.
+    Validates token, ensures active status, and returns the User model.
+    """
     token = credentials.credentials
     payload = decode_access_token(token)
 
@@ -79,21 +83,20 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user_id = payload.get("user_id")
-    if not user_id:
+    # Check 'user_id' keys from token payload
+    user_id_str = payload.get("user_id")
+    if not user_id_str or not PydanticObjectId.is_valid(user_id_str):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token payload",
+            detail="Invalid token payload identity",
         )
 
-    user = await User.get(user_id)
+    user = await User.get(PydanticObjectId(user_id_str))
     if not user:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )
 
     if user.status != Status.ACTIVE:
@@ -103,3 +106,27 @@ async def get_current_user(
         )
 
     return user
+
+
+async def get_current_admin_user(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Dependency that restricts routes exclusively to ADMIN role."""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Administrator privileges required.",
+        )
+    return current_user
+
+
+async def get_current_operator_user(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Dependency that restricts routes exclusively to OPERATOR role."""
+    if current_user.role != UserRole.OPERATOR:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Operator role required.",
+        )
+    return current_user
