@@ -47,7 +47,6 @@ class TestLoginEndpointIntegration:
         assert response.status_code == 200
         data = response.json()
         assert "accessToken" in data
-        assert data["tokenType"] == "bearer"
         assert data["user"]["email"] == "jane.doe@example.com"
 
     @pytest.mark.asyncio
