@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from beanie import PydanticObjectId
 from pydantic import Field, ConfigDict
@@ -26,8 +26,7 @@ class User(Base):
     status: Status = Field(
         default=Status.ACTIVE,
     )
-    permissions: List[str] = Field(default_factory=list)
-    department_ids: List[PydanticObjectId] = Field(
+    department_ids: Optional[List[PydanticObjectId]] = Field(
         default_factory=list,
         alias="departmentIds",
     )

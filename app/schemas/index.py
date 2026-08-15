@@ -20,12 +20,14 @@ class Gender(str, Enum):
 class PoliceVerificationStatus(str, Enum):
     YES = "yes"
     NO = "no"
+    PENDING = "pending"
 
 
 class WorkerStatus(str, Enum):
     ACTIVE = "active"
     INACTIVE = "inactive"
-
+    ON_LEAVE = "on_leave"
+    TERMINATED = "terminated"
 
 class RateStatus(str, Enum):
     ACTIVE = "active"

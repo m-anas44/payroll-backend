@@ -1,0 +1,107 @@
+# tests/admin/worker/test_worker_router.py
+import pytest
+from unittest.mock import patch
+from app.core.security import get_current_admin_user
+from app.schemas.v1.worker import WorkerListResponse
+
+
+class TestCreateWorkerEndpointIntegration:
+    """Integration tests for POST /api/admin/workers."""
+
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.worker_router.worker_service.create_worker")
+    async def test_create_worker_route_as_admin_success(
+        self, mock_service_create, app, client, mock_admin_user, valid_worker_payload, sample_worker_response
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_create.return_value = sample_worker_response
+
+        response = await client.post("/api/admin/workers", json=valid_worker_payload)
+
+        assert response.status_code == 201
+        data = response.json()
+        assert data["name"] == "Muhammad Ali"
+        assert data["cnic"] == "35202-1234567-1"
+        app.dependency_overrides.clear()
+
+
+class TestGetWorkersEndpointIntegration:
+    """Integration tests for GET /api/admin/workers."""
+
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.worker_router.worker_service.get_workers")
+    async def test_get_workers_list_route_success(
+        self, mock_service_get_all, app, client, mock_admin_user, sample_worker_response
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_get_all.return_value = WorkerListResponse(
+            total=1,
+            page=1,
+            limit=20,
+            items=[sample_worker_response],
+        )
+
+        response = await client.get("/api/admin/workers?status=active&search=Ali")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total"] == 1
+        assert len(data["items"]) == 1
+        assert data["items"][0]["name"] == "Muhammad Ali"
+        app.dependency_overrides.clear()
+
+
+class TestGetWorkerByIdEndpointIntegration:
+    """Integration tests for GET /api/admin/workers/{id}."""
+
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.worker_router.worker_service.get_worker_by_id")
+    async def test_get_worker_by_id_route_success(
+        self, mock_service_get_id, app, client, mock_admin_user, sample_worker_response
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_get_id.return_value = sample_worker_response
+
+        response = await client.get("/api/admin/workers/60c72b2f9b1d8b2a3c8e4f88")
+
+        assert response.status_code == 200
+        assert response.json()["_id"] == "60c72b2f9b1d8b2a3c8e4f88"
+        app.dependency_overrides.clear()
+
+
+class TestUpdateWorkerEndpointIntegration:
+    """Integration tests for PUT /api/admin/workers/{id}."""
+
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.worker_router.worker_service.update_worker")
+    async def test_update_worker_route_success(
+        self, mock_service_update, app, client, mock_admin_user, sample_worker_response
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_update.return_value = sample_worker_response
+
+        response = await client.put(
+            "/api/admin/workers/60c72b2f9b1d8b2a3c8e4f88",
+            json={"name": "Muhammad Ali Updated"},
+        )
+
+        assert response.status_code == 200
+        app.dependency_overrides.clear()
+
+
+class TestDeleteWorkerEndpointIntegration:
+    """Integration tests for DELETE /api/admin/workers/{id}."""
+
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.worker_router.worker_service.delete_worker")
+    async def test_delete_worker_route_success(
+        self, mock_service_delete, app, client, mock_admin_user
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_delete.return_value = {"message": "Worker 'Muhammad Ali' deleted successfully."}
+
+        response = await client.delete("/api/admin/workers/60c72b2f9b1d8b2a3c8e4f88")
+
+        assert response.status_code == 200
+        assert "deleted successfully" in response.json()["message"]
+        app.dependency_overrides.clear()
