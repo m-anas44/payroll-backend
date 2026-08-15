@@ -57,6 +57,7 @@ class WorkerResponse(BaseModel):
     date_of_birth: Optional[date] = Field(default=None, alias="dateOfBirth")
     father_husband_name: Optional[str] = Field(default=None, alias="fatherHusbandName")
     department_id: str = Field(..., alias="departmentId")
+    department_name: Optional[str] = Field(default=None, alias="departmentName")
     skill: Optional[str] = None
     contact_number: Optional[str] = Field(default=None, alias="contactNumber")
     gender: Optional[Gender] = None

@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Dict
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
 from app.models.worker import Worker
+from app.models.department import Department
 from app.repository.v1.worker_repository import worker_repository
 from app.repository.v1.department_repository import department_repository
 from app.schemas.v1.worker import (
@@ -16,6 +17,40 @@ from app.schemas.index import WorkerStatus, PoliceVerificationStatus
 
 
 class WorkerService:
+    async def _get_worker_model(self, worker_id: str) -> Worker:
+        if not PydanticObjectId.is_valid(worker_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid worker ID format.",
+            )
+
+        worker = await worker_repository.get_worker_by_id(PydanticObjectId(worker_id))
+        if not worker:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Worker not found.",
+            )
+        return worker
+
+    def _to_response(self, worker: Worker, department_name: Optional[str] = None) -> WorkerResponse:
+        return WorkerResponse(
+            _id=str(worker.id),
+            name=worker.name,
+            cnic=worker.cnic,
+            dateOfJoining=worker.date_of_joining,
+            dateOfBirth=worker.date_of_birth,
+            fatherHusbandName=worker.father_husband_name,
+            departmentId=str(worker.department_id),
+            departmentName=department_name,
+            skill=worker.skill,
+            contactNumber=worker.contact_number,
+            gender=worker.gender,
+            address=worker.address,
+            policeVerification=worker.police_verification,
+            status=worker.status,
+            createdAt=worker.created_at,
+            updatedAt=worker.updated_at,
+        )
 
     async def create_worker(self, payload: WorkerCreateRequest) -> WorkerResponse:
         # Check duplicate CNIC
@@ -59,7 +94,7 @@ class WorkerService:
         police_verification: Optional[PoliceVerificationStatus] = None,
         search: Optional[str] = None,
         page: int = 1,
-        limit: int = 20,
+        limit: int = 10,
     ) -> WorkerListResponse:
         page = max(1, page)
         limit = max(1, min(100, limit))
@@ -89,11 +124,27 @@ class WorkerService:
             search=search,
         )
 
+        # Batch-fetch department names for the retrieved page of workers
+        dept_map: Dict[str, str] = {}
+        unique_dept_ids = list({item.department_id for item in items if item.department_id})
+
+        if unique_dept_ids:
+            departments = await Department.find(
+                {"_id": {"$in": unique_dept_ids}}
+            ).to_list()
+            dept_map = {str(dept.id): dept.name for dept in departments}
+
         return WorkerListResponse(
             total=total,
             page=page,
             limit=limit,
-            items=[self._to_response(item) for item in items],
+            items=[
+                self._to_response(
+                    item, 
+                    department_name=dept_map.get(str(item.department_id))
+                )
+                for item in items
+            ],
         )
 
     async def get_worker_by_id(self, worker_id: str) -> WorkerResponse:
@@ -157,40 +208,5 @@ class WorkerService:
         worker = await self._get_worker_model(worker_id)
         await worker_repository.delete_worker(worker)
         return {"message": f"Worker '{worker.name}' deleted successfully."}
-
-    async def _get_worker_model(self, worker_id: str) -> Worker:
-        if not PydanticObjectId.is_valid(worker_id):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid worker ID format.",
-            )
-
-        worker = await worker_repository.get_worker_by_id(PydanticObjectId(worker_id))
-        if not worker:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Worker not found.",
-            )
-        return worker
-
-    def _to_response(self, worker: Worker) -> WorkerResponse:
-        return WorkerResponse(
-            _id=str(worker.id),
-            name=worker.name,
-            cnic=worker.cnic,
-            dateOfJoining=worker.date_of_joining,
-            dateOfBirth=worker.date_of_birth,
-            fatherHusbandName=worker.father_husband_name,
-            departmentId=str(worker.department_id),
-            skill=worker.skill,
-            contactNumber=worker.contact_number,
-            gender=worker.gender,
-            address=worker.address,
-            policeVerification=worker.police_verification,
-            status=worker.status,
-            createdAt=worker.created_at,
-            updatedAt=worker.updated_at,
-        )
-
 
 worker_service = WorkerService()
