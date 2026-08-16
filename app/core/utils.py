@@ -1,5 +1,5 @@
-import random
-from datetime import datetime, timezone
-from fastapi import HTTPException, status
+import secrets
 
-from app.core.config import settings
+def generate_code(prefix: str) -> str:
+    random_str = secrets.token_hex(2)
+    return f"{prefix}-{random_str}"

@@ -12,7 +12,7 @@ from app.schemas.v1.department import (
 from app.schemas.index import Status
 from app.services.v1.department_service import department_service
 
-router = APIRouter(prefix="/departments", tags=["Admin - Departments"])
+router = APIRouter(prefix="/departments")
 
 
 @router.post(

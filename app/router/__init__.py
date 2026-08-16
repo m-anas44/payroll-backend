@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends
 from app.router.v1.auth.auth_router import router as auth_router
 from app.router.v1.admin.department_router import router as admin_department_router
 from app.router.v1.admin.worker_router import router as admin_worker_router
+from app.router.v1.admin.article_router import router as admin_article_router
+from app.router.v1.admin.operation_router import router as admin_operation_router
 
 # Initialize the primary application API router
 api_router = APIRouter()
@@ -23,3 +25,5 @@ api_router.include_router(auth_router, prefix="/api/auth", tags=["Authentication
 
 api_router.include_router(admin_department_router, prefix="/api/admin", tags=["Admin - Departments"])
 api_router.include_router(admin_worker_router, prefix="/api/admin", tags=["Admin - Workers"])
+api_router.include_router(admin_article_router, prefix="/api/admin", tags=["Admin - Article"])
+api_router.include_router(admin_operation_router, prefix="/api/admin", tags=["Admin - Operation"])

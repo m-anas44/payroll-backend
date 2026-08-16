@@ -1,16 +1,14 @@
 from typing import Optional
 
-from pydantic import Field, ConfigDict
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
 from pymongo import IndexModel
 
 from app.models.base import Base
 from app.schemas.index import Status
 
-from app.models.base import Base
-
 
 class Operation(Base):
-
     name: str = Field(
         ...,
         min_length=2,
@@ -22,9 +20,14 @@ class Operation(Base):
         max_length=50,
     )
 
-    description: Optional[str] = Field(
-        default=None,
-        max_length=500,
+    article_id: PydanticObjectId = Field(
+        ...,
+        alias="articleId",
+    )
+
+    department_id: PydanticObjectId = Field(
+        ...,
+        alias="departmentId",
     )
 
     status: Status = Field(
@@ -36,14 +39,21 @@ class Operation(Base):
         keep_nulls = False
 
         indexes = [
-            IndexModel(
-                [("name", 1)],
-                unique=True,
-            ),
+            # Code Uniqueness (sparse allows nulls before code generation)
             IndexModel(
                 [("code", 1)],
                 unique=True,
                 sparse=True,
+            ),
+            # Single Field Query Indexes
+            IndexModel([("article_id", 1)]),
+            IndexModel([("department_id", 1)]),
+            # Compound Index for Article + Department filters
+            IndexModel([("article_id", 1), ("department_id", 1)]),
+            # Prevent duplicate operation names within the SAME article
+            IndexModel(
+                [("article_id", 1), ("name", 1)],
+                unique=True,
             ),
         ]
 

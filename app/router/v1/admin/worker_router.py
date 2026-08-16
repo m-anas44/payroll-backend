@@ -12,7 +12,7 @@ from app.schemas.v1.worker import (
 from app.schemas.index import WorkerStatus, PoliceVerificationStatus
 from app.services.v1.worker_service import worker_service
 
-router = APIRouter(prefix="/workers", tags=["Admin - Workers"])
+router = APIRouter(prefix="/workers")
 
 
 @router.post(
