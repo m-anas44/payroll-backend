@@ -39,6 +39,11 @@ async def get_operations(
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
     current_user: User = Depends(get_current_admin_user),
 ):
+    print(await operation_service.get_operations(
+        search=search,
+        page=page,
+        limit=limit,
+    ))
     return await operation_service.get_operations(
         search=search,
         page=page,

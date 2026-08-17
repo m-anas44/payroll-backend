@@ -1,6 +1,6 @@
 from typing import Optional, List
 from beanie import PydanticObjectId
-from beanie.operators import RegEx, Or
+from beanie.operators import RegEx, Or, In
 from beanie.odm.queries.find import FindMany
 
 from app.models.operation import Operation
@@ -13,6 +13,11 @@ class OperationRepository:
 
     async def get_operation_by_id(self, operation_id: PydanticObjectId) -> Optional[Operation]:
         return await Operation.get(operation_id)
+
+    async def get_operations_by_ids(self, ids: List[PydanticObjectId]) -> List[Operation]:
+        if not ids:
+            return []
+        return await Operation.find(In(Operation.id, ids)).to_list()
 
     async def get_operation_by_name(self, name: str) -> Optional[Operation]:
         return await Operation.find_one(Operation.name == name)

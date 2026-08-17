@@ -1,7 +1,7 @@
 from typing import Optional, List
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
-from beanie.operators import RegEx, Or
+from beanie.operators import RegEx, Or, In
 
 from app.models.department import Department
 from app.schemas.index import Status
@@ -36,6 +36,11 @@ class DepartmentRepository:
 
     async def get_department_by_id(self, dept_id: PydanticObjectId) -> Optional[Department]:
         return await Department.get(dept_id)
+
+    async def get_departments_by_ids(self, ids: List[PydanticObjectId]) -> List[Department]:
+        if not ids:
+            return []
+        return await Department.find(In(Department.id, ids)).to_list()
 
     async def get_department_by_name(self, name: str) -> Optional[Department]:
         return await Department.find_one(Department.name == name)

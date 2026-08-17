@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Optional
 from beanie import PydanticObjectId
@@ -32,7 +33,7 @@ class OperationService:
         if existing_code:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Operation with code '{payload.code}' already exists.",
+                detail=f"Operation with code '{op_code}' already exists.",
             )
 
         # Validate article existence
@@ -80,12 +81,33 @@ class OperationService:
         total = await operation_repository.count_operations(
             search=search,
         )
+        if not items:
+            return OperationListResponse(
+                total=total, page=page, limit=limit, items=[]
+            )
+
+        article_ids = list({item.article_id for item in items if item.article_id})
+        department_ids = list({item.department_id for item in items if item.department_id})
+
+        # 3. Batch fetch names in parallel (1 query per collection)
+        articles, departments = await asyncio.gather(article_repository.get_articles_by_ids(article_ids), department_repository.get_departments_by_ids(department_ids))
+
+        # Build fast lookup maps: {ObjectId: "Name"}
+        article_map = {a.id: a.name for a in articles}
+        department_map = {d.id: d.name for d in departments}
 
         return OperationListResponse(
             total=total,
             page=page,
             limit=limit,
-            items=[self._to_response(item) for item in items],
+            items=[
+            self._to_response(
+                item,
+                article_name=article_map.get(item.article_id),
+                department_name=department_map.get(item.department_id),
+            )
+            for item in items
+        ],
         )
 
     async def get_operation_by_id(self, operation_id: str) -> OperationResponse:
@@ -170,13 +192,20 @@ class OperationService:
             )
         return operation
 
-    def _to_response(self, operation: Operation) -> OperationResponse:
+    def _to_response(
+            self, 
+            operation: Operation,
+            article_name: Optional[str] = None,
+            department_name: Optional[str] = None
+        ) -> OperationResponse:
         return OperationResponse(
             _id=str(operation.id),
             name=operation.name,
             code=operation.code,
             articleId=str(operation.article_id),
+            articleName=article_name,
             departmentId=str(operation.department_id),
+            departmentName=department_name,
             status=operation.status,
             createdAt=operation.created_at,
             updatedAt=operation.updated_at,

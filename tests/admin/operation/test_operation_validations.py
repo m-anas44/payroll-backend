@@ -8,28 +8,29 @@ from app.core.utils import generate_code
 
 
 class TestOperationValidationHelpersUnit:
-    """Unit tests for operation validation rules."""
+    """Unit tests for operation validation rules and helper functions."""
 
-    def test_operation_name_too_short_raises_validation_error(self, valid_operation_payload):
-        payload = valid_operation_payload.copy()
-        payload["name"] = "A"  # Min length is 2
+    def test_operation_name_too_short_raises_validation_error(self):
+        payload = {
+            "name": "A",  # Min length is 2
+            "articleId": str(ObjectId()),
+            "departmentId": str(ObjectId()),
+        }
 
         with pytest.raises(ValidationError) as exc:
             OperationCreateRequest(**payload)
 
         assert "name" in str(exc.value)
 
-    def test_operation_code_too_long_raises_validation_error(self, valid_operation_payload):
-        """Tests length validation on the Beanie Operation DB model."""
-        payload = valid_operation_payload.copy()
-        
-        # Ensure required ObjectIds are valid for model instantiation
-        payload.setdefault("article_id", ObjectId())
-        payload.setdefault("department_id", ObjectId())
-        payload["code"] = "C" * 51  # Max length is 50 on Operation model
-
+    def test_operation_code_too_long_raises_validation_error(self):
+        """Validates model-level max_length=50 on the code field."""
         with pytest.raises(ValidationError) as exc:
-            Operation(**payload)
+            Operation(
+                name="Standard Cutting",
+                code="C" * 51,  # Max length is 50
+                article_id=ObjectId(),
+                department_id=ObjectId(),
+            )
 
         assert "code" in str(exc.value)
 
