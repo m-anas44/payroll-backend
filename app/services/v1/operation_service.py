@@ -93,7 +93,7 @@ class OperationService:
         articles, departments = await asyncio.gather(article_repository.get_articles_by_ids(article_ids), department_repository.get_departments_by_ids(department_ids))
 
         # Build fast lookup maps: {ObjectId: "Name"}
-        article_map = {a.id: a.name for a in articles}
+        article_map = {a.id: a.article_number for a in articles}
         department_map = {d.id: d.name for d in departments}
 
         return OperationListResponse(
@@ -103,7 +103,7 @@ class OperationService:
             items=[
             self._to_response(
                 item,
-                article_name=article_map.get(item.article_id),
+                article_number=article_map.get(item.article_id),
                 department_name=department_map.get(item.department_id),
             )
             for item in items
@@ -195,7 +195,7 @@ class OperationService:
     def _to_response(
             self, 
             operation: Operation,
-            article_name: Optional[str] = None,
+            article_number: Optional[str] = None,
             department_name: Optional[str] = None
         ) -> OperationResponse:
         return OperationResponse(
@@ -203,9 +203,9 @@ class OperationService:
             name=operation.name,
             code=operation.code,
             articleId=str(operation.article_id),
-            articleName=article_name,
+            articleNumber=str(article_number),
             departmentId=str(operation.department_id),
-            departmentName=department_name,
+            departmentName=str(department_name),
             status=operation.status,
             createdAt=operation.created_at,
             updatedAt=operation.updated_at,

@@ -32,6 +32,7 @@ class WorkerStatus(str, Enum):
 class RateStatus(str, Enum):
     ACTIVE = "active"
     INACTIVE = "inactive"
+    SUPERSEDED = "superseded"
 
 
 class ProductionStatus(str, Enum):

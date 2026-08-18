@@ -30,7 +30,7 @@ class OperationResponse(BaseModel):
     name: str
     code: Optional[str] = None
     article_id: str = Field(..., alias="articleId")
-    article_name: str = Field(..., alias="articleName")
+    article_number: str = Field(..., alias="articleNumber")
     department_id: str = Field(..., alias="departmentId")
     department_name: str = Field(..., alias="departmentName")
     status: Status
