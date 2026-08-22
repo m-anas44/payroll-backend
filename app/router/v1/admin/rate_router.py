@@ -13,7 +13,7 @@ from app.schemas.v1.rate import (
 from app.schemas.index import RateStatus
 from app.services.v1.rate_service import rate_service
 
-router = APIRouter(prefix="/admin/rates", tags=["Admin - Rates"])
+router = APIRouter(prefix="/rates")
 
 
 @router.post(

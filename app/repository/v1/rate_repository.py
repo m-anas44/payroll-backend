@@ -22,7 +22,7 @@ class RateRepository:
         operation_id: PydanticObjectId,
     ) -> Optional[Rate]:
         """Finds current open-ended active rate for the given operation tuple."""
-        return await Rate.find_one(
+        return Rate.find_one(
             Rate.department_id == department_id,
             Rate.article_id == article_id,
             Rate.operation_id == operation_id,

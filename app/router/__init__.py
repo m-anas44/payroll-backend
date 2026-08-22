@@ -9,6 +9,11 @@ from app.router.v1.admin.worker_router import router as admin_worker_router
 from app.router.v1.admin.article_router import router as admin_article_router
 from app.router.v1.admin.operation_router import router as admin_operation_router
 from app.router.v1.admin.rate_router import router as admin_rate_router
+from app.router.v1.admin.production_router import router as admin_production_router
+
+
+
+from app.router.v1.operator.production_router import router as operator_production_router
 
 # Initialize the primary application API router
 api_router = APIRouter()
@@ -29,3 +34,8 @@ api_router.include_router(admin_worker_router, prefix="/api/admin", tags=["Admin
 api_router.include_router(admin_article_router, prefix="/api/admin", tags=["Admin - Article"])
 api_router.include_router(admin_operation_router, prefix="/api/admin", tags=["Admin - Operation"])
 api_router.include_router(admin_rate_router, prefix="/api/admin", tags=["Admin - Piece Rate"])
+api_router.include_router(admin_production_router, prefix="/api/admin", tags=["Admin - Production"])
+
+
+
+api_router.include_router(operator_production_router, prefix="/api/operator", tags=["Operator - Production"])

@@ -36,7 +36,6 @@ class RateStatus(str, Enum):
 
 
 class ProductionStatus(str, Enum):
-    DRAFT = "draft"
     SUBMITTED = "submitted"
     APPROVED = "approved"
     REJECTED = "rejected"
