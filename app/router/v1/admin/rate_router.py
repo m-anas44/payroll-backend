@@ -64,6 +64,7 @@ async def get_rate_history(
     department_id: Optional[str] = Query(None, alias="departmentId", description="Filter history by department ID"),
     article_id: Optional[str] = Query(None, alias="articleId", description="Filter history by article ID"),
     operation_id: Optional[str] = Query(None, alias="operationId", description="Filter history by operation ID"),
+    status_filter: Optional[RateStatus] = Query(None, alias="status", description="Filter history by rate status"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
     current_user: User = Depends(get_current_admin_user),
@@ -72,6 +73,7 @@ async def get_rate_history(
         department_id=department_id,
         article_id=article_id,
         operation_id=operation_id,
+        status_filter=status_filter,
         page=page,
         limit=limit,
     )

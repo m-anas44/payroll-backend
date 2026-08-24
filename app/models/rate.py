@@ -1,5 +1,4 @@
-from datetime import date
-from decimal import Decimal
+from datetime import datetime
 from typing import Optional
 
 from beanie import PydanticObjectId
@@ -26,17 +25,17 @@ class Rate(Base):
         alias="operationId",
     )
 
-    amount: Decimal = Field(
+    amount: float = Field(
         ...,
         gt=0,
     )
 
-    effective_from: date = Field(
+    effective_from: datetime = Field(
         ...,
         alias="effectiveFrom",
     )
 
-    effective_to: Optional[date] = Field(
+    effective_to: Optional[datetime] = Field(
         default=None,
         alias="effectiveTo",
     )

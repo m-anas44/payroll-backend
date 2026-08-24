@@ -1,28 +1,26 @@
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import datetime
 from typing import Optional, List
-from beanie import PydanticObjectId
 from pydantic import BaseModel, Field, ConfigDict
 
 from app.schemas.index import RateStatus
 
 
 class RateCreateRequest(BaseModel):
-    department_id: PydanticObjectId = Field(..., alias="departmentId")
-    article_id: PydanticObjectId = Field(..., alias="articleId")
-    operation_id: PydanticObjectId = Field(..., alias="operationId")
-    amount: Decimal = Field(..., gt=0)
-    effective_from: date = Field(..., alias="effectiveFrom")
-    effective_to: Optional[date] = Field(default=None, alias="effectiveTo")
+    department_id: str = Field(..., alias="departmentId")
+    article_id: str = Field(..., alias="articleId")
+    operation_id: str = Field(..., alias="operationId")
+    amount: float = Field(..., gt=0)
+    effective_from: Optional[datetime] = Field(default=None, alias="effectiveFrom")
+    effective_to: Optional[datetime] = Field(default=None, alias="effectiveTo")
     status: Optional[RateStatus] = Field(default=RateStatus.ACTIVE)
 
     model_config = ConfigDict(populate_by_name=True)
 
 
 class RateUpdateRequest(BaseModel):
-    amount: Optional[Decimal] = Field(default=None, gt=0)
-    effective_from: Optional[date] = Field(default=None, alias="effectiveFrom")
-    effective_to: Optional[date] = Field(default=None, alias="effectiveTo")
+    amount: Optional[float] = Field(default=None, gt=0)
+    effective_from: Optional[datetime] = Field(default=None, alias="effectiveFrom")
+    effective_to: Optional[datetime] = Field(default=None, alias="effectiveTo")
     status: Optional[RateStatus] = Field(default=None)
 
     model_config = ConfigDict(populate_by_name=True)
@@ -33,9 +31,9 @@ class RateResponse(BaseModel):
     department_id: str = Field(..., alias="departmentId")
     article_id: str = Field(..., alias="articleId")
     operation_id: str = Field(..., alias="operationId")
-    amount: Decimal
-    effective_from: date = Field(..., alias="effectiveFrom")
-    effective_to: Optional[date] = Field(default=None, alias="effectiveTo")
+    amount: float
+    effective_from: datetime = Field(..., alias="effectiveFrom")
+    effective_to: Optional[datetime] = Field(default=None, alias="effectiveTo")
     status: RateStatus
     created_at: datetime = Field(..., alias="createdAt")
     updated_at: datetime = Field(..., alias="updatedAt")
