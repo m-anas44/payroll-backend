@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import datetime, timezone
 from typing import Optional, List
 from beanie import PydanticObjectId
 from beanie.operators import Or, In
@@ -22,6 +22,7 @@ class RateRepository:
         operation_id: PydanticObjectId,
     ) -> Optional[Rate]:
         """Finds current open-ended active rate for the given operation tuple."""
+        # FIX: Compare with current datetime instead of date.today()
         return await Rate.find_one(
             Rate.department_id == department_id,
             Rate.article_id == article_id,
@@ -29,7 +30,7 @@ class RateRepository:
             Rate.status == RateStatus.ACTIVE,
             Or(
                 Rate.effective_to == None,
-                Rate.effective_to >= date.today(),
+                Rate.effective_to >= datetime.now(timezone.utc),
             ),
             sort=[("effectiveFrom", -1)],
         )
@@ -39,7 +40,7 @@ class RateRepository:
         department_id: PydanticObjectId,
         article_id: PydanticObjectId,
         operation_id: PydanticObjectId,
-        target_date: date,
+        target_date: datetime, # FIX: Accept datetime instead of date
     ) -> Optional[Rate]:
         """Lookup active or historical superseded rate for a specific target date."""
         return await Rate.find_one(

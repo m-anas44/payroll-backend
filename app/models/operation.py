@@ -20,11 +20,6 @@ class Operation(Base):
         max_length=50,
     )
 
-    article_id: PydanticObjectId = Field(
-        ...,
-        alias="articleId",
-    )
-
     department_id: PydanticObjectId = Field(
         ...,
         alias="departmentId",
@@ -46,13 +41,10 @@ class Operation(Base):
                 sparse=True,
             ),
             # Single Field Query Indexes
-            IndexModel([("article_id", 1)]),
             IndexModel([("department_id", 1)]),
-            # Compound Index for Article + Department filters
-            IndexModel([("article_id", 1), ("department_id", 1)]),
-            # Prevent duplicate operation names within the SAME article
+            # Prevent duplicate operation names within the SAME department
             IndexModel(
-                [("article_id", 1), ("name", 1)],
+                [("department_id", 1), ("name", 1)],
                 unique=True,
             ),
         ]

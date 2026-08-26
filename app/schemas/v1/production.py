@@ -7,6 +7,51 @@ from pydantic import BaseModel, Field, ConfigDict
 from app.schemas.index import ProductionStatus
 
 
+class ProductionQueryParams(BaseModel):
+    start_date: Optional[date] = Field(
+        default=None,
+        alias="startDate",
+    )
+    end_date: Optional[date] = Field(
+        default=None,
+        alias="endDate",
+    )
+    worker_id: Optional[str] = Field(
+        default=None,
+        alias="workerId",
+    )
+    department_id: Optional[str] = Field(
+        default=None,
+        alias="departmentId",
+    )
+    article_id: Optional[str] = Field(
+        default=None,
+        alias="articleId",
+    )
+    operation_id: Optional[str] = Field(
+        default=None,
+        alias="operationId",
+    )
+    status: Optional[ProductionStatus] = None
+    entered_by: Optional[str] = Field(
+        default=None,
+        alias="enteredBy",
+    )
+    page: int = Field(
+        default=1,
+        ge=1,
+    )
+    limit: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+    )
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+
+
 class ProductionCreateRequest(BaseModel):
     worker_id: PydanticObjectId = Field(..., alias="workerId")
     department_id: PydanticObjectId = Field(..., alias="departmentId")

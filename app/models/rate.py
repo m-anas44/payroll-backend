@@ -46,7 +46,7 @@ class Rate(Base):
 
     class Settings:
         name = "rates"
-        keep_nulls = False
+        keep_nulls = True
 
         indexes = [
 

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone, date
+from datetime import datetime, timezone, date
 from typing import Optional
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from app.models.rate import Rate
 from app.repository.v1.rate_repository import rate_repository
 from app.repository.v1.operation_repository import operation_repository
+from app.repository.v1.article_repository import article_repository
 from app.schemas.v1.rate import (
     RateCreateRequest,
     RateUpdateRequest,
@@ -20,9 +21,8 @@ class RateService:
     async def create_or_revise_rate(self, payload: RateCreateRequest) -> RateResponse:
         """
         Creates a new rate or revises an existing rate.
-        Automatically defaults effective_from to today if not provided and supersedes prior active rates.
+        Automatically defaults effective_from to current time if not provided and supersedes prior active rates.
         """
-        # 1. Fetch Operation
         operation = await operation_repository.get_operation_by_id(payload.operation_id)
         
         if not operation:
@@ -31,7 +31,6 @@ class RateService:
                 detail=f"Operation with ID '{payload.operation_id}' does not exist.",
             )
 
-        # 2. Validate relationships dynamically
         if str(operation.department_id) != str(payload.department_id):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -44,11 +43,8 @@ class RateService:
                 detail="Operation does not belong to the specified article.",
             )
 
-        # Default effective date to today if not supplied by client
         effective_start_date = payload.effective_from or datetime.now(timezone.utc)
-        print(effective_start_date)
 
-        # 3. Handle Rate Revision (Archive existing active rate)
         previous_active_rate = await rate_repository.get_active_rate_for_operation(
             department_id=payload.department_id,
             article_id=payload.article_id,
@@ -56,10 +52,8 @@ class RateService:
         )
 
         if previous_active_rate:
-            # Calculate closing date for prior active rate
-            close_date = effective_start_date - timedelta(days=1)
+            close_date = effective_start_date
             
-            # Prevent closing date from preceding original start date during same-day revisions
             if close_date < previous_active_rate.effective_from:
                 close_date = previous_active_rate.effective_from
 
@@ -69,59 +63,50 @@ class RateService:
             
             await rate_repository.update_rate(previous_active_rate)
 
-        # 4. Insert New Active Rate
         rate = Rate(
             department_id=PydanticObjectId(payload.department_id),
             article_id=PydanticObjectId(payload.article_id),
             operation_id=PydanticObjectId(payload.operation_id),
             amount=float(payload.amount),
             effective_from=effective_start_date,
-            effective_to=payload.effective_to,
+            effective_to=payload.effective_to or None,
             status=payload.status or RateStatus.ACTIVE,
         )
 
         saved = await rate_repository.create_rate(rate)
-        return self._to_response(saved)
+        return await self._to_response(saved)
 
     async def update_rate(
         self,
         rate_id: str,
         payload: RateUpdateRequest,
     ) -> RateResponse:
-        """
-        Updates an existing rate.
-        If updating an ACTIVE rate's amount, delegates to revision workflow to maintain historical records.
-        """
         rate = await self._get_rate_model(rate_id)
-
-        # If revising an active rate amount, create a new rate version and supersede the current one
-        if rate.status == RateStatus.ACTIVE and payload.amount is not None:
-            new_payload = RateCreateRequest(
-                department_id=str(rate.department_id),
-                article_id=str(rate.article_id),
-                operation_id=str(rate.operation_id),
-                amount=payload.amount,
-                effective_from=payload.effective_from or datetime.now(timezone.utc),
+        if rate.status != RateStatus.ACTIVE or rate.effective_to is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only active rates without an expiration date can be revised.",
             )
-            return await self.create_or_revise_rate(new_payload)
 
-        # Direct in-place updates (for inactive rates or administrative field overrides)
-        if payload.amount is not None:
-            rate.amount = float(payload.amount)
+        now = datetime.now(timezone.utc)
+        effective_start = payload.effective_from or now
+        close_date = effective_start
+        
+        rate.effective_to = close_date
+        rate.status = RateStatus.SUPERSEDED
+        await rate_repository.update_rate(rate)
 
-        if payload.effective_from is not None:
-            rate.effective_from = payload.effective_from
-
-        if payload.effective_to is not None:
-            rate.effective_to = payload.effective_to
-
-        if payload.status is not None:
-            rate.status = payload.status
-
-        rate.updated_at = datetime.now(timezone.utc)
-        updated_rate = await rate_repository.update_rate(rate)
-
-        return self._to_response(updated_rate)
+        new_rate = Rate(
+            department_id=PydanticObjectId(rate.department_id),
+            article_id=PydanticObjectId(rate.article_id),
+            operation_id=PydanticObjectId(rate.operation_id),
+            amount=float(payload.amount),
+            effective_from=close_date,
+            effective_to=None,
+            status=RateStatus.ACTIVE
+        )
+        saved = await rate_repository.create_rate(new_rate)
+        return await self._to_response(saved)
 
     async def get_rates(
         self,
@@ -140,11 +125,13 @@ class RateService:
         art_obj_id = self._parse_object_id(article_id, "articleId")
         op_obj_id = self._parse_object_id(operation_id, "operationId")
 
+        effective_status = status_filter or RateStatus.ACTIVE
+
         items = await rate_repository.get_rates(
             department_id=dept_obj_id,
             article_id=art_obj_id,
             operation_id=op_obj_id,
-            status=status_filter,
+            status=effective_status,
             skip=skip,
             limit=limit,
         )
@@ -152,14 +139,21 @@ class RateService:
             department_id=dept_obj_id,
             article_id=art_obj_id,
             operation_id=op_obj_id,
-            status=status_filter,
+            status=effective_status,
         )
+
+        article_map = await self._batch_load_article_numbers(items)
+
+        response_items = [
+            await self._to_response(item, article_number=article_map.get(str(item.article_id)))
+            for item in items
+        ]
 
         return RateListResponse(
             total=total,
             page=page,
             limit=limit,
-            items=[self._to_response(item) for item in items],
+            items=response_items,
         )
 
     async def get_rate_history(
@@ -167,9 +161,9 @@ class RateService:
         department_id: Optional[str] = None,
         article_id: Optional[str] = None,
         operation_id: Optional[str] = None,
-        status_filter: Optional[RateStatus] = None,
+        status_filter: Optional[RateStatus] = RateStatus.SUPERSEDED,
         page: int = 1,
-        limit: int = 20,
+        limit: int = 10,
     ) -> RateListResponse:
         page = max(1, page)
         limit = max(1, min(100, limit))
@@ -194,11 +188,18 @@ class RateService:
             status=status_filter,
         )
 
+        article_map = await self._batch_load_article_numbers(items)
+
+        response_items = [
+            await self._to_response(item, article_number=article_map.get(str(item.article_id)))
+            for item in items
+        ]
+
         return RateListResponse(
             total=total,
             page=page,
             limit=limit,
-            items=[self._to_response(item) for item in items],
+            items=response_items,
         )
 
     async def get_effective_rate(
@@ -212,26 +213,29 @@ class RateService:
         art_obj_id = self._parse_required_object_id(article_id, "articleId")
         op_obj_id = self._parse_required_object_id(operation_id, "operationId")
 
-        lookup_date = target_date or date.today()
+        if target_date:
+            lookup_datetime = datetime.combine(target_date, datetime.max.time(), tzinfo=timezone.utc)
+        else:
+            lookup_datetime = datetime.now(timezone.utc)
 
         rate = await rate_repository.get_effective_rate_on_date(
             department_id=dept_obj_id,
             article_id=art_obj_id,
             operation_id=op_obj_id,
-            target_date=lookup_date,
+            target_date=lookup_datetime,
         )
 
         if not rate:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"No active rate found for the specified operation on date {lookup_date}.",
+                detail="No active rate found for the specified operation.",
             )
 
-        return self._to_response(rate)
+        return await self._to_response(rate)
 
     async def get_rate_by_id(self, rate_id: str) -> RateResponse:
         rate = await self._get_rate_model(rate_id)
-        return self._to_response(rate)
+        return await self._to_response(rate)
 
     async def delete_rate(self, rate_id: str) -> dict:
         rate = await self._get_rate_model(rate_id)
@@ -261,11 +265,29 @@ class RateService:
             )
         return PydanticObjectId(val)
 
-    def _to_response(self, rate: Rate) -> RateResponse:
+    async def _batch_load_article_numbers(self, rates: list[Rate]) -> dict[str, Optional[str]]:
+        article_ids = list({rate.article_id for rate in rates if rate.article_id})
+        if not article_ids:
+            return {}
+        
+        articles = await article_repository.get_articles_by_ids(article_ids)
+        return {
+            str(art.id): getattr(art, "article_number", getattr(art, "number", None))
+            for art in articles
+        }
+
+    async def _to_response(self, rate: Rate, article_number: Optional[str] = None) -> RateResponse:
+        # FIX: Check if article_number 'is None' instead of implicitly checking if it's truthy.
+        if article_number is None and rate.article_id:
+            article = await article_repository.get_article_by_id(rate.article_id)
+            if article:
+                article_number = getattr(article, "article_number", getattr(article, "number", None))
+
         return RateResponse(
             _id=str(rate.id),
             departmentId=str(rate.department_id),
             articleId=str(rate.article_id),
+            articleNumber=article_number,
             operationId=str(rate.operation_id),
             amount=rate.amount,
             effectiveFrom=rate.effective_from,
@@ -274,6 +296,5 @@ class RateService:
             createdAt=rate.created_at,
             updatedAt=rate.updated_at,
         )
-
 
 rate_service = RateService()

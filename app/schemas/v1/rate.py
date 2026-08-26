@@ -30,6 +30,7 @@ class RateResponse(BaseModel):
     id: str = Field(..., alias="_id")
     department_id: str = Field(..., alias="departmentId")
     article_id: str = Field(..., alias="articleId")
+    article_number: str = Field(..., alias="articleNumber")
     operation_id: str = Field(..., alias="operationId")
     amount: float
     effective_from: datetime = Field(..., alias="effectiveFrom")

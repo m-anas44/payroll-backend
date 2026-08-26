@@ -8,7 +8,6 @@ from app.schemas.index import Status
 
 class OperationCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=150)
-    article_id: PydanticObjectId = Field(..., alias="articleId")
     department_id: PydanticObjectId = Field(..., alias="departmentId")
     status: Optional[Status] = Field(default=Status.ACTIVE)
 
@@ -18,7 +17,6 @@ class OperationCreateRequest(BaseModel):
 class OperationUpdateRequest(BaseModel):
     name: Optional[str] = Field(default=None, min_length=2, max_length=150)
     code: Optional[str] = Field(default=None, max_length=50)
-    article_id: Optional[PydanticObjectId] = Field(default=None, alias="articleId")
     department_id: Optional[PydanticObjectId] = Field(default=None, alias="departmentId")
     status: Optional[Status] = Field(default=None)
 
@@ -29,8 +27,6 @@ class OperationResponse(BaseModel):
     id: str = Field(..., alias="_id")
     name: str
     code: Optional[str] = None
-    article_id: str = Field(..., alias="articleId")
-    article_number: str = Field(..., alias="articleNumber")
     department_id: str = Field(..., alias="departmentId")
     department_name: str = Field(..., alias="departmentName")
     status: Status
