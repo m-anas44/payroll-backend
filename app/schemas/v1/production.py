@@ -1,5 +1,4 @@
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import datetime
 from typing import Optional, List
 from beanie import PydanticObjectId
 from pydantic import BaseModel, Field, ConfigDict
@@ -8,11 +7,11 @@ from app.schemas.index import ProductionStatus
 
 
 class ProductionQueryParams(BaseModel):
-    start_date: Optional[date] = Field(
+    start_date: Optional[datetime] = Field(
         default=None,
         alias="startDate",
     )
-    end_date: Optional[date] = Field(
+    end_date: Optional[datetime] = Field(
         default=None,
         alias="endDate",
     )
@@ -57,8 +56,8 @@ class ProductionCreateRequest(BaseModel):
     department_id: PydanticObjectId = Field(..., alias="departmentId")
     article_id: PydanticObjectId = Field(..., alias="articleId")
     operation_id: PydanticObjectId = Field(..., alias="operationId")
-    production_date: date = Field(..., alias="productionDate")
-    quantity: Decimal = Field(..., gt=0)
+    production_date: datetime = Field(..., alias="productionDate")
+    quantity: float = Field(..., gt=0)
     notes: Optional[str] = Field(default=None, max_length=500)
 
     model_config = ConfigDict(populate_by_name=True)
@@ -69,22 +68,22 @@ class ProductionItemCreate(BaseModel):
     department_id: PydanticObjectId = Field(..., alias="departmentId")
     article_id: PydanticObjectId = Field(..., alias="articleId")
     operation_id: PydanticObjectId = Field(..., alias="operationId")
-    quantity: Decimal = Field(..., gt=0)
+    quantity: float = Field(..., gt=0)
     notes: Optional[str] = Field(default=None, max_length=500)
 
     model_config = ConfigDict(populate_by_name=True)
 
 
 class ProductionBatchCreateRequest(BaseModel):
-    production_date: date = Field(..., alias="productionDate")
+    production_date: datetime = Field(..., alias="productionDate")
     items: List[ProductionItemCreate] = Field(..., min_length=1)
 
     model_config = ConfigDict(populate_by_name=True)
 
 
 class ProductionUpdateRequest(BaseModel):
-    quantity: Optional[Decimal] = Field(default=None, gt=0)
-    production_date: Optional[date] = Field(default=None, alias="productionDate")
+    quantity: Optional[float] = Field(default=None, gt=0)
+    production_date: Optional[datetime] = Field(default=None, alias="productionDate")
     notes: Optional[str] = Field(default=None, max_length=500)
     status: Optional[ProductionStatus] = Field(default=None)
 
@@ -104,11 +103,11 @@ class ProductionResponse(BaseModel):
     department_id: str = Field(..., alias="departmentId")
     article_id: str = Field(..., alias="articleId")
     operation_id: str = Field(..., alias="operationId")
-    production_date: date = Field(..., alias="productionDate")
-    quantity: Decimal
+    production_date: datetime = Field(..., alias="productionDate")
+    quantity: float
     rate_id: str = Field(..., alias="rateId")
-    applied_rate: Decimal = Field(..., alias="appliedRate")
-    total_amount: Decimal = Field(..., alias="totalAmount")
+    applied_rate: float = Field(..., alias="appliedRate")
+    total_amount: float = Field(..., alias="totalAmount")
     status: ProductionStatus
     entered_by: str = Field(..., alias="enteredBy")
     notes: Optional[str] = None

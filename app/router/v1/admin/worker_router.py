@@ -25,6 +25,7 @@ async def create_worker(
     payload: WorkerCreateRequest,
     current_user: User = Depends(get_current_admin_user),
 ):
+    print("payload i am getting: ", payload)
     return await worker_service.create_worker(payload)
 
 

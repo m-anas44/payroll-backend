@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import datetime
 from typing import Optional, List
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
@@ -20,8 +20,8 @@ class ProductionRepository:
 
     async def get_entries(
         self,
-        start_date: Optional[date] = None,
-        end_date: Optional[date] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
         worker_id: Optional[PydanticObjectId] = None,
         department_id: Optional[PydanticObjectId] = None,
         article_id: Optional[PydanticObjectId] = None,
@@ -45,8 +45,8 @@ class ProductionRepository:
 
     async def count_entries(
         self,
-        start_date: Optional[date] = None,
-        end_date: Optional[date] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
         worker_id: Optional[PydanticObjectId] = None,
         department_id: Optional[PydanticObjectId] = None,
         article_id: Optional[PydanticObjectId] = None,
@@ -84,8 +84,8 @@ class ProductionRepository:
 
     def _build_query(
         self,
-        start_date: Optional[date] = None,
-        end_date: Optional[date] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
         worker_id: Optional[PydanticObjectId] = None,
         department_id: Optional[PydanticObjectId] = None,
         article_id: Optional[PydanticObjectId] = None,

@@ -1,4 +1,5 @@
-from datetime import datetime, timezone, date
+from beanie.odm.utils import self_validation
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Optional, List
 from beanie import PydanticObjectId
@@ -56,10 +57,10 @@ class ProductionService:
         for idx, item in enumerate(payload.items):
             try:
                 entry = await self._build_production_model(
-                    worker_id=item.worker_id,
-                    department_id=item.department_id,
-                    article_id=item.article_id,
-                    operation_id=item.operation_id,
+                    worker_id=PydanticObjectId(item.worker_id),
+                    department_id=PydanticObjectId(item.department_id),
+                    article_id=PydanticObjectId(item.article_id),
+                    operation_id=PydanticObjectId(item.operation_id),
                     production_date=payload.production_date,
                     quantity=item.quantity,
                     notes=item.notes,
@@ -68,23 +69,23 @@ class ProductionService:
                 created_entries.append(entry)
             except HTTPException as e:
                 errors.append({"index": idx, "workerId": str(item.worker_id), "error": e.detail})
-
-        saved_entries = []
+        print("runs before creating entries")
         if created_entries:
+            print("runs: ", created_entries)
             saved_entries = await production_repository.create_entries_batch(created_entries)
 
         return ProductionBatchResponse(
             totalSubmitted=len(payload.items),
-            totalSuccessful=len(saved_entries),
+            totalSuccessful=len(created_entries),
             totalFailed=len(errors),
-            createdEntries=[self._to_response(e) for e in saved_entries],
+            createdEntries=[self._to_response(e) for e in created_entries],
             errors=errors,
         )
 
     async def get_entries(
         self,
-        start_date: Optional[date] = None,
-        end_date: Optional[date] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
         worker_id: Optional[str] = None,
         department_id: Optional[str] = None,
         article_id: Optional[str] = None,
@@ -199,8 +200,8 @@ class ProductionService:
         department_id: PydanticObjectId,
         article_id: PydanticObjectId,
         operation_id: PydanticObjectId,
-        production_date: date,
-        quantity: Decimal,
+        production_date: datetime,
+        quantity: float,
         notes: Optional[str],
         current_user: User,
     ) -> ProductionEntry:
@@ -245,6 +246,7 @@ class ProductionService:
             operation_id=operation_id,
             target_date=production_date,
         )
+        print(effective_rate, "rate found for current entry")
         if not effective_rate:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -253,7 +255,7 @@ class ProductionService:
 
         # 5. Compute Total Amount = Quantity * Applied Rate
         applied_rate = effective_rate.amount
-        total_amount = Decimal(str(quantity * applied_rate))
+        total_amount = float(str(quantity * applied_rate))
 
         return ProductionEntry(
             worker_id=worker_id,

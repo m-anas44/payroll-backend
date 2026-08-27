@@ -43,10 +43,11 @@ class RateRepository:
         target_date: datetime, # FIX: Accept datetime instead of date
     ) -> Optional[Rate]:
         """Lookup active or historical superseded rate for a specific target date."""
+        print("payload i am getting at getting effective rate: ", department_id, article_id, operation_id, target_date)
         return await Rate.find_one(
-            Rate.department_id == department_id,
-            Rate.article_id == article_id,
-            Rate.operation_id == operation_id,
+            Rate.department_id == PydanticObjectId(department_id),
+            Rate.article_id == PydanticObjectId(article_id),
+            Rate.operation_id == PydanticObjectId(operation_id),
             Rate.effective_from <= target_date,
             Or(
                 Rate.effective_to == None,

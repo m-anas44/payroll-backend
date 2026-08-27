@@ -9,13 +9,26 @@ from app.schemas.v1.production import (
     ProductionStatusUpdateRequest,
     ProductionResponse,
     ProductionListResponse,
-    ProductionQueryParams
+    ProductionQueryParams,
+    ProductionBatchResponse,
+    ProductionBatchCreateRequest
 )
 from app.schemas.index import ProductionStatus
 from app.services.v1.production_service import production_service
 
 router = APIRouter(prefix="/production")
 
+@router.post(
+    "/batch",
+    response_model=ProductionBatchResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit daily production entries in batch for multiple workers",
+)
+async def submit_production_batch(
+    payload: ProductionBatchCreateRequest,
+    current_user: User = Depends(get_current_admin_user),
+):
+    return await production_service.create_batch_entries(payload, current_user)
 
 @router.get(
     "",

@@ -1,5 +1,4 @@
-from datetime import date
-from decimal import Decimal
+from datetime import datetime
 from typing import Optional
 
 from beanie import PydanticObjectId
@@ -32,12 +31,12 @@ class ProductionEntry(Base):
         alias="operationId",
     )
 
-    production_date: date = Field(
+    production_date: datetime = Field(
         ...,
         alias="productionDate",
     )
 
-    quantity: Decimal = Field(
+    quantity: float = Field(
         ...,
         gt=0,
     )
@@ -47,13 +46,13 @@ class ProductionEntry(Base):
         alias="rateId",
     )
 
-    applied_rate: Decimal = Field(
+    applied_rate: float = Field(
         ...,
         alias="appliedRate",
         gt=0,
     )
 
-    total_amount: Decimal = Field(
+    total_amount: float = Field(
         ...,
         alias="totalAmount",
         ge=0,
