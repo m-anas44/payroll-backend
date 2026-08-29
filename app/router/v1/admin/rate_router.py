@@ -45,8 +45,8 @@ async def get_rates(
     current_user: User = Depends(get_current_admin_user),
 ):
     return await rate_service.get_rates(
-        department_id=department_id,
-        article_id=article_id,
+        # department_id=department_id,
+        # article_id=article_id,
         operation_id=operation_id,
         status_filter=status_filter,
         page=page,
@@ -70,8 +70,8 @@ async def get_rate_history(
     current_user: User = Depends(get_current_admin_user),
 ):
     return await rate_service.get_rate_history(
-        department_id=department_id,
-        article_id=article_id,
+        # department_id=department_id,
+        # article_id=article_id,
         operation_id=operation_id,
         status_filter=status_filter,
         page=page,
@@ -93,8 +93,8 @@ async def get_effective_rate(
     current_user: User = Depends(get_current_admin_user),
 ):
     return await rate_service.get_effective_rate(
-        department_id=department_id,
-        article_id=article_id,
+        # department_id=department_id,
+        # article_id=article_id,
         operation_id=operation_id,
         target_date=target_date,
     )

@@ -6,8 +6,8 @@ from app.schemas.index import RateStatus
 
 
 class RateCreateRequest(BaseModel):
-    department_id: str = Field(..., alias="departmentId")
-    article_id: str = Field(..., alias="articleId")
+    # department_id: str = Field(..., alias="departmentId")
+    # article_id: str = Field(..., alias="articleId")
     operation_id: str = Field(..., alias="operationId")
     amount: float = Field(..., gt=0)
     effective_from: Optional[datetime] = Field(default=None, alias="effectiveFrom")
@@ -28,9 +28,9 @@ class RateUpdateRequest(BaseModel):
 
 class RateResponse(BaseModel):
     id: str = Field(..., alias="_id")
-    department_id: str = Field(..., alias="departmentId")
-    article_id: str = Field(..., alias="articleId")
-    article_number: str = Field(..., alias="articleNumber")
+    # department_id: str = Field(..., alias="departmentId")
+    # article_id: str = Field(..., alias="articleId")
+    # article_number: str = Field(..., alias="articleNumber")
     operation_id: str = Field(..., alias="operationId")
     amount: float
     effective_from: datetime = Field(..., alias="effectiveFrom")

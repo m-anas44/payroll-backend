@@ -7,48 +7,18 @@ from app.schemas.index import ProductionStatus
 
 
 class ProductionQueryParams(BaseModel):
-    start_date: Optional[datetime] = Field(
-        default=None,
-        alias="startDate",
-    )
-    end_date: Optional[datetime] = Field(
-        default=None,
-        alias="endDate",
-    )
-    worker_id: Optional[str] = Field(
-        default=None,
-        alias="workerId",
-    )
-    department_id: Optional[str] = Field(
-        default=None,
-        alias="departmentId",
-    )
-    article_id: Optional[str] = Field(
-        default=None,
-        alias="articleId",
-    )
-    operation_id: Optional[str] = Field(
-        default=None,
-        alias="operationId",
-    )
+    start_date: Optional[datetime] = Field(default=None, alias="startDate")
+    end_date: Optional[datetime] = Field(default=None, alias="endDate")
+    worker_id: Optional[str] = Field(default=None, alias="workerId")
+    department_id: Optional[str] = Field(default=None, alias="departmentId")
+    article_id: Optional[str] = Field(default=None, alias="articleId")
+    operation_id: Optional[str] = Field(default=None, alias="operationId")
     status: Optional[ProductionStatus] = None
-    entered_by: Optional[str] = Field(
-        default=None,
-        alias="enteredBy",
-    )
-    page: int = Field(
-        default=1,
-        ge=1,
-    )
-    limit: int = Field(
-        default=20,
-        ge=1,
-        le=100,
-    )
+    entered_by: Optional[str] = Field(default=None, alias="enteredBy")
+    page: int = Field(default=1, ge=1)
+    limit: int = Field(default=20, ge=1, le=100)
 
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class ProductionCreateRequest(BaseModel):
@@ -100,9 +70,13 @@ class ProductionStatusUpdateRequest(BaseModel):
 class ProductionResponse(BaseModel):
     id: str = Field(..., alias="_id")
     worker_id: str = Field(..., alias="workerId")
+    worker_name: Optional[str] = Field(default=None, alias="workerName")
     department_id: str = Field(..., alias="departmentId")
+    department_name: Optional[str] = Field(default=None, alias="departmentName")
     article_id: str = Field(..., alias="articleId")
+    article_number: Optional[str] = Field(default=None, alias="articleNumber")
     operation_id: str = Field(..., alias="operationId")
+    operation_name: Optional[str] = Field(default=None, alias="operationName")
     production_date: datetime = Field(..., alias="productionDate")
     quantity: float
     rate_id: str = Field(..., alias="rateId")

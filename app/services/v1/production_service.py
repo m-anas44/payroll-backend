@@ -1,4 +1,4 @@
-from beanie.odm.utils import self_validation
+import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Optional, List
@@ -43,7 +43,7 @@ class ProductionService:
             current_user=current_user,
         )
         saved = await production_repository.create_entry(entry)
-        return self._to_response(saved)
+        return await self._to_enriched_response(saved)
 
     async def create_batch_entries(
         self,
@@ -57,10 +57,10 @@ class ProductionService:
         for idx, item in enumerate(payload.items):
             try:
                 entry = await self._build_production_model(
-                    worker_id=PydanticObjectId(item.worker_id),
-                    department_id=PydanticObjectId(item.department_id),
-                    article_id=PydanticObjectId(item.article_id),
-                    operation_id=PydanticObjectId(item.operation_id),
+                    worker_id=item.worker_id,
+                    department_id=item.department_id,
+                    article_id=item.article_id,
+                    operation_id=item.operation_id,
                     production_date=payload.production_date,
                     quantity=item.quantity,
                     notes=item.notes,
@@ -69,16 +69,16 @@ class ProductionService:
                 created_entries.append(entry)
             except HTTPException as e:
                 errors.append({"index": idx, "workerId": str(item.worker_id), "error": e.detail})
-        print("runs before creating entries")
+
+        saved_entries: List[ProductionEntry] = []
         if created_entries:
-            print("runs: ", created_entries)
             saved_entries = await production_repository.create_entries_batch(created_entries)
 
         return ProductionBatchResponse(
             totalSubmitted=len(payload.items),
-            totalSuccessful=len(created_entries),
+            totalSuccessful=len(saved_entries),
             totalFailed=len(errors),
-            createdEntries=[self._to_response(e) for e in created_entries],
+            createdEntries=[self._to_response(e) for e in saved_entries],
             errors=errors,
         )
 
@@ -128,16 +128,48 @@ class ProductionService:
             entered_by=u_id,
         )
 
+        # 1. Collect unique IDs
+        worker_ids = list({item.worker_id for item in items if item.worker_id})
+        dept_ids = list({item.department_id for item in items if item.department_id})
+        article_ids = list({item.article_id for item in items if item.article_id})
+        operation_ids = list({item.operation_id for item in items if item.operation_id})
+
+        # 2. Bulk fetch related entities concurrently
+        workers, departments, articles, operations = await asyncio.gather(
+            worker_repository.get_workers_by_ids(worker_ids),
+            department_repository.get_departments_by_ids(dept_ids),
+            article_repository.get_articles_by_ids(article_ids),
+            operation_repository.get_operations_by_ids(operation_ids),
+        )
+
+        # 3. Create string-keyed lookup dictionaries (FIXED syntax error here)
+        worker_map = {str(w.id): w.name for w in workers}
+        dept_map = {str(d.id): d.name for d in departments}
+        article_map = {str(a.id): a.article_number for a in articles}
+        op_map = {str(o.id): o.name for o in operations}
+
+        # 4. Map items with lookups
+        enriched_items = [
+            self._to_response(
+                item,
+                worker_name=worker_map.get(str(item.worker_id)),
+                department_name=dept_map.get(str(item.department_id)),
+                article_number=article_map.get(str(item.article_id)),
+                operation_name=op_map.get(str(item.operation_id)),
+            )
+            for item in items
+        ]
+
         return ProductionListResponse(
             total=total,
             page=page,
             limit=limit,
-            items=[self._to_response(item) for item in items],
+            items=enriched_items,
         )
 
     async def get_entry_by_id(self, entry_id: str) -> ProductionResponse:
         entry = await self._get_entry_model(entry_id)
-        return self._to_response(entry)
+        return await self._to_enriched_response(entry)
 
     async def update_entry(
         self,
@@ -157,10 +189,7 @@ class ProductionService:
             recalculate_amount = True
 
         if recalculate_amount:
-            # Re-fetch rate active on updated production date
             effective_rate = await rate_repository.get_effective_rate_on_date(
-                department_id=entry.department_id,
-                article_id=entry.article_id,
                 operation_id=entry.operation_id,
                 target_date=entry.production_date,
             )
@@ -171,7 +200,7 @@ class ProductionService:
                 )
             entry.rate_id = effective_rate.id
             entry.applied_rate = effective_rate.amount
-            entry.total_amount = Decimal(str(entry.quantity * effective_rate.amount))
+            entry.total_amount = float(str(entry.quantity * effective_rate.amount))
 
         if payload.notes is not None:
             entry.notes = payload.notes
@@ -180,7 +209,7 @@ class ProductionService:
 
         entry.updated_at = datetime.now(timezone.utc)
         updated = await production_repository.update_entry(entry)
-        return self._to_response(updated)
+        return await self._to_enriched_response(updated)
 
     async def update_bulk_status(self, payload: ProductionStatusUpdateRequest) -> dict:
         modified_count = await production_repository.update_bulk_status(
@@ -241,19 +270,16 @@ class ProductionService:
 
         # 4. Resolve Active Rate on Production Date
         effective_rate = await rate_repository.get_effective_rate_on_date(
-            department_id=department_id,
-            article_id=article_id,
             operation_id=operation_id,
             target_date=production_date,
         )
-        print(effective_rate, "rate found for current entry")
         if not effective_rate:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"No active rate found for this operation on {production_date}.",
             )
 
-        # 5. Compute Total Amount = Quantity * Applied Rate
+        # 5. Compute Total Amount
         applied_rate = effective_rate.amount
         total_amount = float(str(quantity * applied_rate))
 
@@ -274,7 +300,9 @@ class ProductionService:
 
     async def _get_entry_model(self, entry_id: str) -> ProductionEntry:
         obj_id = self._parse_required_object_id(entry_id, "entryId")
-        entry = await production_repository.get_entry_id(obj_id) if hasattr(production_repository, "get_entry_id") else await production_repository.get_entry_by_id(obj_id)
+        entry = getattr(production_repository, "get_entry_id", production_repository.get_entry_by_id)(obj_id)
+        if asyncio.iscoroutine(entry):
+            entry = await entry
         if not entry:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Production entry not found.")
         return entry
@@ -289,23 +317,50 @@ class ProductionService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid {field_name} format.")
         return PydanticObjectId(val)
 
-    def _to_response(self, entry: ProductionEntry) -> ProductionResponse:
+    async def _to_enriched_response(self, entry: ProductionEntry) -> ProductionResponse:
+        """Helper for single-item endpoints to fetch related entity names."""
+        worker, dept, article, op = await asyncio.gather(
+            worker_repository.get_worker_by_id(entry.worker_id),
+            department_repository.get_department_by_id(entry.department_id),
+            article_repository.get_article_by_id(entry.article_id),
+            operation_repository.get_operation_by_id(entry.operation_id),
+        )
+        return self._to_response(
+            entry,
+            worker_name=worker.name if worker else None,
+            department_name=dept.name if dept else None,
+            article_number=article.article_number if article else None,
+            operation_name=op.name if op else None,
+        )
+
+    def _to_response(
+        self,
+        entry: ProductionEntry,
+        worker_name: Optional[str] = None,
+        department_name: Optional[str] = None,
+        article_number: Optional[str] = None,
+        operation_name: Optional[str] = None,
+    ) -> ProductionResponse:
         return ProductionResponse(
-            _id=str(entry.id),
-            workerId=str(entry.worker_id),
-            departmentId=str(entry.department_id),
-            articleId=str(entry.article_id),
-            operationId=str(entry.operation_id),
-            productionDate=entry.production_date,
+            id=str(entry.id),
+            worker_id=str(entry.worker_id),
+            worker_name=worker_name,
+            department_id=str(entry.department_id),
+            department_name=department_name,
+            article_id=str(entry.article_id),
+            article_number=article_number,
+            operation_id=str(entry.operation_id),
+            operation_name=operation_name,
+            production_date=entry.production_date,
             quantity=entry.quantity,
-            rateId=str(entry.rate_id),
-            appliedRate=entry.applied_rate,
-            totalAmount=entry.total_amount,
+            rate_id=str(entry.rate_id),
+            applied_rate=entry.applied_rate,
+            total_amount=entry.total_amount,
             status=entry.status,
-            enteredBy=str(entry.entered_by),
+            entered_by=str(entry.entered_by),
             notes=entry.notes,
-            createdAt=entry.created_at,
-            updatedAt=entry.updated_at,
+            created_at=entry.created_at,
+            updated_at=entry.updated_at,
         )
 
 

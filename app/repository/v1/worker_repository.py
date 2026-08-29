@@ -1,7 +1,7 @@
 from typing import Optional, List
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
-from beanie.operators import RegEx, Or
+from beanie.operators import RegEx, Or, In
 
 from app.models.worker import Worker
 from app.schemas.index import WorkerStatus, PoliceVerificationStatus
@@ -14,6 +14,11 @@ class WorkerRepository:
 
     async def get_worker_by_id(self, worker_id: PydanticObjectId) -> Optional[Worker]:
         return await Worker.get(worker_id)
+
+    async def get_workers_by_ids(self, ids: List[PydanticObjectId]) -> List[Worker]:
+        if not ids:
+            return []
+        return await Worker.find(In(Worker.id, ids)).to_list()
 
     async def get_worker_by_cnic(self, cnic: str) -> Optional[Worker]:
         return await Worker.find_one(Worker.cnic == cnic)

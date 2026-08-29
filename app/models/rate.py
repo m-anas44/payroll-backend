@@ -10,15 +10,15 @@ from app.schemas.index import RateStatus
 
 
 class Rate(Base):
-    department_id: PydanticObjectId = Field(
-        ...,
-        alias="departmentId",
-    )
+    # department_id: PydanticObjectId = Field(
+    #     ...,
+    #     alias="departmentId",
+    # )
 
-    article_id: PydanticObjectId = Field(
-        ...,
-        alias="articleId",
-    )
+    # article_id: PydanticObjectId = Field(
+    #     ...,
+    #     alias="articleId",
+    # )
 
     operation_id: PydanticObjectId = Field(
         ...,
