@@ -13,7 +13,33 @@ class ProductionRepository:
         return await entry.insert()
 
     async def create_entries_batch(self, entries: List[ProductionEntry]) -> List[ProductionEntry]:
-        return await ProductionEntry.insert_many(entries)
+        if not entries:
+            return []
+        # insert_many returns InsertManyResult, but mutates document instances in 'entries' with their assigned IDs
+        await ProductionEntry.insert_many(entries)
+        return entries
+
+    async def find_existing_entry(
+        self,
+        worker_id: PydanticObjectId,
+        article_id: PydanticObjectId,
+        operation_id: PydanticObjectId,
+        production_date: datetime,
+    ) -> Optional[ProductionEntry]:
+        """Check for existing production log for worker + article + operation on the specified date."""
+        start_of_day = datetime(
+            production_date.year, production_date.month, production_date.day, 0, 0, 0, tzinfo=production_date.tzinfo
+        )
+        end_of_day = datetime(
+            production_date.year, production_date.month, production_date.day, 23, 59, 59, 999999, tzinfo=production_date.tzinfo
+        )
+        return await ProductionEntry.find_one(
+            {"$or": [{"workerId": worker_id}, {"workers.workerId": worker_id}]},
+            ProductionEntry.article_id == article_id,
+            ProductionEntry.operation_id == operation_id,
+            ProductionEntry.production_date >= start_of_day,
+            ProductionEntry.production_date <= end_of_day,
+        )
 
     async def get_entry_by_id(self, entry_id: PydanticObjectId) -> Optional[ProductionEntry]:
         return await ProductionEntry.get(entry_id)
@@ -102,7 +128,7 @@ class ProductionRepository:
             conditions.append(ProductionEntry.production_date == start_date)
 
         if worker_id:
-            conditions.append(ProductionEntry.worker_id == worker_id)
+            conditions.append({"$or": [{"workerId": worker_id}, {"workers.workerId": worker_id}]})
         if department_id:
             conditions.append(ProductionEntry.department_id == department_id)
         if article_id:
@@ -115,6 +141,7 @@ class ProductionRepository:
             conditions.append(ProductionEntry.entered_by == entered_by)
 
         return ProductionEntry.find(*conditions) if conditions else ProductionEntry.find_all()
+
 
 
 production_repository = ProductionRepository()
