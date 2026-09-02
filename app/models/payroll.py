@@ -1,5 +1,4 @@
 from datetime import date, datetime
-from decimal import Decimal
 from typing import Optional
 
 from beanie import PydanticObjectId
@@ -45,26 +44,26 @@ class Payroll(Base):
         ge=0,
     )
 
-    total_production: Decimal = Field(
-        default=Decimal("0"),
+    total_production: float = Field(
+        default=float("0.0"),
         alias="totalProduction",
         ge=0,
     )
 
-    total_gross_amount: Decimal = Field(
-        default=Decimal("0"),
+    total_gross_amount: float = Field(
+        default=float("0.0"),
         alias="totalGrossAmount",
         ge=0,
     )
 
-    total_deduction: Decimal = Field(
-        default=Decimal("0"),
+    total_deduction: float = Field(
+        default=float("0.0"),
         alias="totalDeduction",
         ge=0,
     )
 
-    total_net_amount: Decimal = Field(
-        default=Decimal("0"),
+    total_net_amount: float = Field(
+        default=float("0.0"),
         alias="totalNetAmount",
         ge=0,
     )

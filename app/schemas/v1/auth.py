@@ -48,8 +48,21 @@ class UserSummary(BaseModel):
 
 class LoginResponse(BaseModel):
     access_token: str = Field(..., alias="accessToken")
+    refresh_token: str = Field(..., alias="refreshToken")
     user: UserSummary
 
     model_config = ConfigDict(
         populate_by_name=True,
     )
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(..., alias="refreshToken")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class RefreshResponse(BaseModel):
+    access_token: str = Field(..., alias="accessToken")
+
+    model_config = ConfigDict(populate_by_name=True)

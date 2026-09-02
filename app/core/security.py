@@ -34,7 +34,7 @@ def create_access_token(
     role: str,
     expires_delta: Optional[timedelta] = None,
 ) -> str:
-    """Generate JWT access token."""
+    """Generate short-lived JWT access token (type='access')."""
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
@@ -45,6 +45,7 @@ def create_access_token(
     to_encode: Dict[str, Any] = {
         "user_id": user_id,
         "role": role,
+        "type": "access",
         "exp": expire,
         "iat": datetime.now(timezone.utc),
     }
@@ -56,17 +57,56 @@ def create_access_token(
     )
 
 
-def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
-    """Decode and validate JWT access token."""
+def create_refresh_token(
+    user_id: str,
+    role: str,
+) -> str:
+    """Generate long-lived JWT refresh token (type='refresh', 7-day lifetime)."""
+    expire = datetime.now(timezone.utc) + timedelta(
+        days=settings.REFRESH_TOKEN_EXPIRE_DAYS
+    )
+
+    to_encode: Dict[str, Any] = {
+        "user_id": user_id,
+        "role": role,
+        "type": "refresh",
+        "exp": expire,
+        "iat": datetime.now(timezone.utc),
+    }
+
+    return jwt.encode(
+        to_encode,
+        settings.JWT_SECRET,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+
+def _decode_token(token: str) -> Optional[Dict[str, Any]]:
+    """Decode a JWT without type validation."""
     try:
-        payload = jwt.decode(
+        return jwt.decode(
             token,
             settings.JWT_SECRET,
             algorithms=[settings.JWT_ALGORITHM],
         )
-        return payload
     except jwt.PyJWTError:
         return None
+
+
+def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
+    """Decode and validate a JWT access token. Rejects refresh tokens."""
+    payload = _decode_token(token)
+    if not payload or payload.get("type") != "access":
+        return None
+    return payload
+
+
+def decode_refresh_token(token: str) -> Optional[Dict[str, Any]]:
+    """Decode and validate a JWT refresh token. Rejects access tokens."""
+    payload = _decode_token(token)
+    if not payload or payload.get("type") != "refresh":
+        return None
+    return payload
 
 
 async def get_current_user(

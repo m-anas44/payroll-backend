@@ -72,8 +72,12 @@ class PayrollRepository:
     async def save_payroll_item(self, item: PayrollItem) -> PayrollItem:
         return await item.save()
 
+    async def get_payroll_item_by_id(self, item_id: PydanticObjectId) -> Optional[PayrollItem]:
+        return await PayrollItem.get(item_id)
+
     async def delete_payroll_items_by_payroll(self, payroll_id: PydanticObjectId) -> None:
         await PayrollItem.find(PayrollItem.payroll_id == payroll_id).delete()
+
 
 
 payroll_repository = PayrollRepository()
