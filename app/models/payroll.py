@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Optional
+from decimal import Decimal
 
 from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field
@@ -10,7 +10,6 @@ from app.schemas.index import PayrollStatus
 
 
 class Payroll(Base):
-
     payroll_month: int = Field(
         ...,
         ge=1,
@@ -44,28 +43,28 @@ class Payroll(Base):
         ge=0,
     )
 
-    total_production: float = Field(
-        default=float("0.0"),
+    total_production: Decimal = Field(
+        default=Decimal("0.0"),
         alias="totalProduction",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    total_gross_amount: float = Field(
-        default=float("0.0"),
+    total_gross_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="totalGrossAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    total_deduction: float = Field(
-        default=float("0.0"),
+    total_deduction: Decimal = Field(
+        default=Decimal("0.0"),
         alias="totalDeduction",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    total_net_amount: float = Field(
-        default=float("0.0"),
+    total_net_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="totalNetAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
     generated_by: PydanticObjectId = Field(
@@ -73,7 +72,7 @@ class Payroll(Base):
         alias="generatedBy",
     )
 
-    generated_at: Optional[datetime] = Field(
+    generated_at: datetime | None = Field(
         default=None,
         alias="generatedAt",
     )

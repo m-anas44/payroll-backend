@@ -1,33 +1,30 @@
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
 
+from pydantic import ConfigDict, Field
+
+from app.schemas.base import CamelModel
 from app.schemas.index import Status
 
 
-class ArticleCreateRequest(BaseModel):
+class ArticleCreateRequest(CamelModel):
     article_number: str = Field(..., alias="articleNumber", min_length=1, max_length=100)
-    name: Optional[str] = Field(default=None, max_length=150)
-    description: Optional[str] = Field(default=None, max_length=500)
-    status: Optional[Status] = Field(default=Status.ACTIVE)
-
-    model_config = ConfigDict(populate_by_name=True)
+    name: str | None = Field(default=None, max_length=150)
+    description: str | None = Field(default=None, max_length=500)
+    status: Status | None = Field(default=Status.ACTIVE)
 
 
-class ArticleUpdateRequest(BaseModel):
-    article_number: Optional[str] = Field(default=None, alias="articleNumber", min_length=1, max_length=100)
-    name: Optional[str] = Field(default=None, max_length=150)
-    description: Optional[str] = Field(default=None, max_length=500)
-    status: Optional[Status] = Field(default=None)
-
-    model_config = ConfigDict(populate_by_name=True)
+class ArticleUpdateRequest(CamelModel):
+    article_number: str | None = Field(default=None, alias="articleNumber", min_length=1, max_length=100)
+    name: str | None = Field(default=None, max_length=150)
+    description: str | None = Field(default=None, max_length=500)
+    status: Status | None = Field(default=None)
 
 
-class ArticleResponse(BaseModel):
+class ArticleResponse(CamelModel):
     id: str = Field(..., alias="_id")
     article_number: str = Field(..., alias="articleNumber")
-    name: Optional[str] = None
-    description: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
     status: Status
     created_at: datetime = Field(..., alias="createdAt")
     updated_at: datetime = Field(..., alias="updatedAt")
@@ -39,8 +36,8 @@ class ArticleResponse(BaseModel):
     )
 
 
-class ArticleListResponse(BaseModel):
+class ArticleListResponse(CamelModel):
     total: int
     page: int
     limit: int
-    items: List[ArticleResponse]
+    items: list[ArticleResponse]

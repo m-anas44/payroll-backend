@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List
+
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
 
@@ -12,10 +12,9 @@ class ProductionRepository:
     async def create_entry(self, entry: ProductionEntry) -> ProductionEntry:
         return await entry.insert()
 
-    async def create_entries_batch(self, entries: List[ProductionEntry]) -> List[ProductionEntry]:
+    async def create_entries_batch(self, entries: list[ProductionEntry]) -> list[ProductionEntry]:
         if not entries:
             return []
-        # insert_many returns InsertManyResult, but mutates document instances in 'entries' with their assigned IDs
         await ProductionEntry.insert_many(entries)
         return entries
 
@@ -25,7 +24,7 @@ class ProductionRepository:
         article_id: PydanticObjectId,
         operation_id: PydanticObjectId,
         production_date: datetime,
-    ) -> Optional[ProductionEntry]:
+    ) -> ProductionEntry | None:
         """Check for existing production log for worker + article + operation on the specified date."""
         start_of_day = datetime(
             production_date.year, production_date.month, production_date.day, 0, 0, 0, tzinfo=production_date.tzinfo
@@ -41,22 +40,22 @@ class ProductionRepository:
             ProductionEntry.production_date <= end_of_day,
         )
 
-    async def get_entry_by_id(self, entry_id: PydanticObjectId) -> Optional[ProductionEntry]:
+    async def get_entry_by_id(self, entry_id: PydanticObjectId) -> ProductionEntry | None:
         return await ProductionEntry.get(entry_id)
 
     async def get_entries(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
-        worker_id: Optional[PydanticObjectId] = None,
-        department_id: Optional[PydanticObjectId] = None,
-        article_id: Optional[PydanticObjectId] = None,
-        operation_id: Optional[PydanticObjectId] = None,
-        status: Optional[ProductionStatus] = None,
-        entered_by: Optional[PydanticObjectId] = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        worker_id: PydanticObjectId | None = None,
+        department_id: PydanticObjectId | None = None,
+        article_id: PydanticObjectId | None = None,
+        operation_id: PydanticObjectId | None = None,
+        status: ProductionStatus | None = None,
+        entered_by: PydanticObjectId | None = None,
         skip: int = 0,
         limit: int = 20,
-    ) -> List[ProductionEntry]:
+    ) -> list[ProductionEntry]:
         query = self._build_query(
             start_date=start_date,
             end_date=end_date,
@@ -71,14 +70,14 @@ class ProductionRepository:
 
     async def count_entries(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
-        worker_id: Optional[PydanticObjectId] = None,
-        department_id: Optional[PydanticObjectId] = None,
-        article_id: Optional[PydanticObjectId] = None,
-        operation_id: Optional[PydanticObjectId] = None,
-        status: Optional[ProductionStatus] = None,
-        entered_by: Optional[PydanticObjectId] = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        worker_id: PydanticObjectId | None = None,
+        department_id: PydanticObjectId | None = None,
+        article_id: PydanticObjectId | None = None,
+        operation_id: PydanticObjectId | None = None,
+        status: ProductionStatus | None = None,
+        entered_by: PydanticObjectId | None = None,
     ) -> int:
         query = self._build_query(
             start_date=start_date,
@@ -97,7 +96,7 @@ class ProductionRepository:
 
     async def update_bulk_status(
         self,
-        entry_ids: List[PydanticObjectId],
+        entry_ids: list[PydanticObjectId],
         new_status: ProductionStatus,
     ) -> int:
         result = await ProductionEntry.find(
@@ -110,14 +109,14 @@ class ProductionRepository:
 
     def _build_query(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
-        worker_id: Optional[PydanticObjectId] = None,
-        department_id: Optional[PydanticObjectId] = None,
-        article_id: Optional[PydanticObjectId] = None,
-        operation_id: Optional[PydanticObjectId] = None,
-        status: Optional[ProductionStatus] = None,
-        entered_by: Optional[PydanticObjectId] = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        worker_id: PydanticObjectId | None = None,
+        department_id: PydanticObjectId | None = None,
+        article_id: PydanticObjectId | None = None,
+        operation_id: PydanticObjectId | None = None,
+        status: ProductionStatus | None = None,
+        entered_by: PydanticObjectId | None = None,
     ) -> FindMany[ProductionEntry]:
         conditions = []
 
@@ -141,7 +140,6 @@ class ProductionRepository:
             conditions.append(ProductionEntry.entered_by == entered_by)
 
         return ProductionEntry.find(*conditions) if conditions else ProductionEntry.find_all()
-
 
 
 production_repository = ProductionRepository()

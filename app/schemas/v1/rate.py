@@ -1,40 +1,33 @@
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
+from decimal import Decimal
 
+from pydantic import ConfigDict, Field
+
+from app.schemas.base import CamelModel
 from app.schemas.index import RateStatus
 
 
-class RateCreateRequest(BaseModel):
-    # department_id: str = Field(..., alias="departmentId")
-    # article_id: str = Field(..., alias="articleId")
+class RateCreateRequest(CamelModel):
     operation_id: str = Field(..., alias="operationId")
-    amount: float = Field(..., gt=0)
-    effective_from: Optional[datetime] = Field(default=None, alias="effectiveFrom")
-    effective_to: Optional[datetime] = Field(default=None, alias="effectiveTo")
-    status: Optional[RateStatus] = Field(default=RateStatus.ACTIVE)
-
-    model_config = ConfigDict(populate_by_name=True)
+    amount: Decimal = Field(..., gt=Decimal("0"))
+    effective_from: datetime | None = Field(default=None, alias="effectiveFrom")
+    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
+    status: RateStatus | None = Field(default=RateStatus.ACTIVE)
 
 
-class RateUpdateRequest(BaseModel):
-    amount: Optional[float] = Field(default=None, gt=0)
-    effective_from: Optional[datetime] = Field(default=None, alias="effectiveFrom")
-    effective_to: Optional[datetime] = Field(default=None, alias="effectiveTo")
-    status: Optional[RateStatus] = Field(default=None)
-
-    model_config = ConfigDict(populate_by_name=True)
+class RateUpdateRequest(CamelModel):
+    amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+    effective_from: datetime | None = Field(default=None, alias="effectiveFrom")
+    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
+    status: RateStatus | None = Field(default=None)
 
 
-class RateResponse(BaseModel):
+class RateResponse(CamelModel):
     id: str = Field(..., alias="_id")
-    # department_id: str = Field(..., alias="departmentId")
-    # article_id: str = Field(..., alias="articleId")
-    # article_number: str = Field(..., alias="articleNumber")
     operation_id: str = Field(..., alias="operationId")
-    amount: float
+    amount: Decimal
     effective_from: datetime = Field(..., alias="effectiveFrom")
-    effective_to: Optional[datetime] = Field(default=None, alias="effectiveTo")
+    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
     status: RateStatus
     created_at: datetime = Field(..., alias="createdAt")
     updated_at: datetime = Field(..., alias="updatedAt")
@@ -46,8 +39,8 @@ class RateResponse(BaseModel):
     )
 
 
-class RateListResponse(BaseModel):
+class RateListResponse(CamelModel):
     total: int
     page: int
     limit: int
-    items: List[RateResponse]
+    items: list[RateResponse]

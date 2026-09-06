@@ -1,23 +1,22 @@
 from datetime import datetime, timezone
-from typing import Optional
+
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
 from app.models.article import Article
 from app.repository.v1.article_repository import article_repository
+from app.schemas.index import Status
 from app.schemas.v1.article import (
     ArticleCreateRequest,
-    ArticleUpdateRequest,
-    ArticleResponse,
     ArticleListResponse,
+    ArticleResponse,
+    ArticleUpdateRequest,
 )
-from app.schemas.index import Status
 
 
 class ArticleService:
 
     async def create_article(self, payload: ArticleCreateRequest) -> ArticleResponse:
-        # Validate unique article_number
         existing = await article_repository.get_article_by_number(payload.article_number)
         if existing:
             raise HTTPException(
@@ -37,7 +36,7 @@ class ArticleService:
 
     async def get_articles(
         self,
-        search: Optional[str] = None,
+        search: str | None = None,
         page: int = 1,
         limit: int = 20,
     ) -> ArticleListResponse:
@@ -72,7 +71,6 @@ class ArticleService:
     ) -> ArticleResponse:
         article = await self._get_article_model(article_id)
 
-        # Validate duplicate article_number if updating number
         if payload.article_number and payload.article_number != article.article_number:
             existing = await article_repository.get_article_by_number(payload.article_number)
             if existing and str(existing.id) != str(article.id):
@@ -96,7 +94,7 @@ class ArticleService:
 
         return self._to_response(updated_article)
 
-    async def delete_article(self, article_id: str) -> dict:
+    async def delete_article(self, article_id: str) -> dict[str, str]:
         article = await self._get_article_model(article_id)
         await article_repository.delete_article(article)
         return {"message": f"Article '{article.article_number}' deleted successfully."}

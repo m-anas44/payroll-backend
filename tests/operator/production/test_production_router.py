@@ -1,4 +1,5 @@
 import pytest
+from decimal import Decimal
 from unittest.mock import patch
 
 from app.core.security import get_current_user, get_current_admin_user
@@ -19,8 +20,8 @@ class TestSubmitProductionEndpointIntegration:
         response = await client.post("/api/operator/production", json=valid_production_payload)
 
         assert response.status_code == 201
-        data = response.json()
-        assert float(data["totalAmount"]) == 1275.00
+        data = response.json()["data"]
+        assert Decimal(str(data["totalAmount"])) == Decimal("1275.00")
         assert data["status"] == "submitted"
 
 
@@ -57,7 +58,7 @@ class TestSubmitProductionBatchEndpointIntegration:
         response = await client.post("/api/operator/production/batch", json=batch_payload)
 
         assert response.status_code == 201
-        data = response.json()
+        data = response.json()["data"]
         assert data["totalSuccessful"] == 1
 
 
@@ -80,6 +81,6 @@ class TestAdminProductionEndpointsIntegration:
         response = await client.get("/api/admin/production?status=submitted")
 
         assert response.status_code == 200
-        data = response.json()
+        data = response.json()["data"]
         assert data["total"] == 1
         assert len(data["items"]) == 1

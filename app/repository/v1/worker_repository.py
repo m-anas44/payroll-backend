@@ -1,10 +1,9 @@
-from typing import Optional, List
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
-from beanie.operators import RegEx, Or, In
+from beanie.operators import In, Or, RegEx
 
 from app.models.worker import Worker
-from app.schemas.index import WorkerStatus, PoliceVerificationStatus
+from app.schemas.index import PoliceVerificationStatus, WorkerStatus
 
 
 class WorkerRepository:
@@ -12,26 +11,26 @@ class WorkerRepository:
     async def create_worker(self, worker: Worker) -> Worker:
         return await worker.insert()
 
-    async def get_worker_by_id(self, worker_id: PydanticObjectId) -> Optional[Worker]:
+    async def get_worker_by_id(self, worker_id: PydanticObjectId) -> Worker | None:
         return await Worker.get(worker_id)
 
-    async def get_workers_by_ids(self, ids: List[PydanticObjectId]) -> List[Worker]:
+    async def get_workers_by_ids(self, ids: list[PydanticObjectId]) -> list[Worker]:
         if not ids:
             return []
         return await Worker.find(In(Worker.id, ids)).to_list()
 
-    async def get_worker_by_cnic(self, cnic: str) -> Optional[Worker]:
+    async def get_worker_by_cnic(self, cnic: str) -> Worker | None:
         return await Worker.find_one(Worker.cnic == cnic)
 
     async def get_workers(
         self,
-        status: Optional[WorkerStatus] = None,
-        department_id: Optional[PydanticObjectId] = None,
-        police_verification: Optional[PoliceVerificationStatus] = None,
-        search: Optional[str] = None,
+        status: WorkerStatus | None = None,
+        department_id: PydanticObjectId | None = None,
+        police_verification: PoliceVerificationStatus | None = None,
+        search: str | None = None,
         skip: int = 0,
         limit: int = 20,
-    ) -> List[Worker]:
+    ) -> list[Worker]:
         query = self._build_filter_query(
             status=status,
             department_id=department_id,
@@ -42,10 +41,10 @@ class WorkerRepository:
 
     async def count_workers(
         self,
-        status: Optional[WorkerStatus] = None,
-        department_id: Optional[PydanticObjectId] = None,
-        police_verification: Optional[PoliceVerificationStatus] = None,
-        search: Optional[str] = None,
+        status: WorkerStatus | None = None,
+        department_id: PydanticObjectId | None = None,
+        police_verification: PoliceVerificationStatus | None = None,
+        search: str | None = None,
     ) -> int:
         query = self._build_filter_query(
             status=status,
@@ -63,10 +62,10 @@ class WorkerRepository:
 
     def _build_filter_query(
         self,
-        status: Optional[WorkerStatus] = None,
-        department_id: Optional[PydanticObjectId] = None,
-        police_verification: Optional[PoliceVerificationStatus] = None,
-        search: Optional[str] = None,
+        status: WorkerStatus | None = None,
+        department_id: PydanticObjectId | None = None,
+        police_verification: PoliceVerificationStatus | None = None,
+        search: str | None = None,
     ) -> FindMany[Worker]:
         conditions = []
 

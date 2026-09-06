@@ -1,33 +1,30 @@
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
 
+from pydantic import ConfigDict, Field
+
+from app.schemas.base import CamelModel
 from app.schemas.index import Status
 
 
-class DepartmentCreateRequest(BaseModel):
+class DepartmentCreateRequest(CamelModel):
     name: str = Field(..., min_length=2, max_length=100)
-    code: Optional[str] = Field(default=None, max_length=30)
-    description: Optional[str] = Field(default=None, max_length=500)
-    status: Optional[Status] = Field(default=Status.ACTIVE)
-
-    model_config = ConfigDict(populate_by_name=True)
+    code: str | None = Field(default=None, max_length=30)
+    description: str | None = Field(default=None, max_length=500)
+    status: Status | None = Field(default=Status.ACTIVE)
 
 
-class DepartmentUpdateRequest(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=2, max_length=100)
-    code: Optional[str] = Field(default=None, max_length=30)
-    description: Optional[str] = Field(default=None, max_length=500)
-    status: Optional[Status] = Field(default=None)
-
-    model_config = ConfigDict(populate_by_name=True)
+class DepartmentUpdateRequest(CamelModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    code: str | None = Field(default=None, max_length=30)
+    description: str | None = Field(default=None, max_length=500)
+    status: Status | None = Field(default=None)
 
 
-class DepartmentResponse(BaseModel):
+class DepartmentResponse(CamelModel):
     id: str = Field(..., alias="_id")
     name: str
-    code: Optional[str] = None
-    description: Optional[str] = None
+    code: str | None = None
+    description: str | None = None
     status: Status
     created_at: datetime = Field(..., alias="createdAt")
     updated_at: datetime = Field(..., alias="updatedAt")
@@ -39,8 +36,8 @@ class DepartmentResponse(BaseModel):
     )
 
 
-class DepartmentListResponse(BaseModel):
+class DepartmentListResponse(CamelModel):
     total: int
     page: int
     limit: int
-    items: List[DepartmentResponse]
+    items: list[DepartmentResponse]

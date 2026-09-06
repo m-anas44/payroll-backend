@@ -1,21 +1,21 @@
-from fastapi import HTTPException, status
 from beanie import PydanticObjectId
+from fastapi import HTTPException, status
 
 from app.core.security import (
-    verify_password,
     create_access_token,
     create_refresh_token,
     decode_refresh_token,
+    verify_password,
 )
+from app.models.user import User
 from app.repository.v1.auth_repository import auth_repository
+from app.schemas.index import Status
 from app.schemas.v1.auth import (
     LoginRequest,
     LoginResponse,
     RefreshResponse,
     UserSummary,
 )
-from app.schemas.index import Status
-from app.models.user import User
 
 
 class AuthService:
@@ -24,10 +24,8 @@ class AuthService:
         normalized_email = payload.email.lower()
         role = payload.role
 
-        # Find user by email
         user = await auth_repository.get_user_by_email(normalized_email, role)
 
-        # Generic authentication error to prevent email enumeration
         invalid_credentials_exc = HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -36,11 +34,9 @@ class AuthService:
         if not user:
             raise invalid_credentials_exc
 
-        # Verify password using Argon2
         if not verify_password(payload.password, user.password_hash):
             raise invalid_credentials_exc
 
-        # Check account status
         if user.status != Status.ACTIVE:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -50,7 +46,6 @@ class AuthService:
         user_id_str = str(user.id)
         role_str = user.role.value
 
-        # Generate access + refresh tokens
         access_token = create_access_token(user_id=user_id_str, role=role_str)
         refresh_token = create_refresh_token(user_id=user_id_str, role=role_str)
 
@@ -105,4 +100,4 @@ class AuthService:
         return RefreshResponse(accessToken=new_access_token)
 
 
-auth_service = AuthService()
+auth_service = AuthService()

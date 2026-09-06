@@ -24,13 +24,13 @@ class TestOperationServiceUnit:
     @pytest.mark.asyncio
     @patch("app.services.v1.operation_service.operation_repository.get_operation_by_name")
     @patch("app.services.v1.operation_service.operation_repository.get_operation_by_code")
-    @patch("app.services.v1.operation_service.article_repository.get_article_by_id")
-    async def test_create_operation_nonexistent_article_raises_400(
-        self, mock_get_article, mock_get_code, mock_get_name, valid_operation_payload
+    @patch("app.services.v1.operation_service.department_repository.get_department_by_id")
+    async def test_create_operation_nonexistent_department_raises_400(
+        self, mock_get_dept, mock_get_code, mock_get_name, valid_operation_payload
     ):
         mock_get_name.return_value = None
         mock_get_code.return_value = None
-        mock_get_article.return_value = None  # Article does not exist
+        mock_get_dept.return_value = None  # Department does not exist
         req = OperationCreateRequest(**valid_operation_payload)
 
         with pytest.raises(HTTPException) as exc:

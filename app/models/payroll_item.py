@@ -24,82 +24,82 @@ class PayrollItem(Base):
         alias="departmentId",
     )
 
-    working_days: float = Field(
-        default=float("0.0"),
+    working_days: Decimal = Field(
+        default=Decimal("0.0"),
         alias="workingDays",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    sunday_days: float = Field(
-        default=float("0.0"),
+    sunday_days: Decimal = Field(
+        default=Decimal("0.0"),
         alias="sundayDays",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    total_days: float = Field(
-        default=float("0.0"),
+    total_days: Decimal = Field(
+        default=Decimal("0.0"),
         alias="totalDays",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    production_amount: float = Field(
-        default=float("0.0"),
+    production_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="productionAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    other_earnings: float = Field(
-        default=float("0.0"),
+    other_earnings: Decimal = Field(
+        default=Decimal("0.0"),
         alias="otherEarnings",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    allowance_amount: float = Field(
-        default=float("0.0"),
+    allowance_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="allowanceAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    minimum_wage_adjustment: float = Field(
-        default=float("0.0"),
+    minimum_wage_adjustment: Decimal = Field(
+        default=Decimal("0.0"),
         alias="minimumWageAdjustment",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    gross_amount: float = Field(
-        default=float("0.0"),
+    gross_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="grossAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    deduction_amount: float = Field(
-        default=float("0.0"),
+    deduction_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="deductionAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    advance_amount: float = Field(
-        default=float("0.0"),
+    advance_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="advanceAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    eobi_amount: float = Field(
-        default=float("0.0"),
+    eobi_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="eobiAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    other_deductions: float = Field(
-        default=float("0.0"),
+    other_deductions: Decimal = Field(
+        default=Decimal("0.0"),
         alias="otherDeductions",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    net_amount: float = Field(
-        default=float("0.0"),
+    net_amount: Decimal = Field(
+        default=Decimal("0.0"),
         alias="netAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
     status: PayrollItemStatus = Field(
@@ -118,19 +118,15 @@ class PayrollItem(Base):
                 ],
                 unique=True,
             ),
-
             IndexModel(
                 [("payrollId", 1)],
             ),
-
             IndexModel(
                 [("workerId", 1)],
             ),
-
             IndexModel(
                 [("departmentId", 1)],
             ),
-
             IndexModel(
                 [("status", 1)],
             ),

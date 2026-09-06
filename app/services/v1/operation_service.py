@@ -1,26 +1,24 @@
-import asyncio
 from datetime import datetime, timezone
-from typing import Optional
+
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
+from app.core.utils import generate_code
 from app.models.operation import Operation
-from app.repository.v1.operation_repository import operation_repository
-from app.repository.v1.article_repository import article_repository
 from app.repository.v1.department_repository import department_repository
+from app.repository.v1.operation_repository import operation_repository
+from app.schemas.index import Status
 from app.schemas.v1.operation import (
     OperationCreateRequest,
-    OperationUpdateRequest,
-    OperationResponse,
     OperationListResponse,
+    OperationResponse,
+    OperationUpdateRequest,
 )
-from app.schemas.index import Status
-from app.core.utils import generate_code
+
 
 class OperationService:
 
     async def create_operation(self, payload: OperationCreateRequest) -> OperationResponse:
-        # Validate unique name
         existing_name = await operation_repository.get_operation_by_name(payload.name)
         if existing_name:
             raise HTTPException(
@@ -36,7 +34,6 @@ class OperationService:
                 detail=f"Operation with code '{op_code}' already exists.",
             )
 
-        # Validate department existence
         department = await department_repository.get_department_by_id(payload.department_id)
         if not department:
             raise HTTPException(
@@ -56,7 +53,7 @@ class OperationService:
 
     async def get_operations(
         self,
-        search: Optional[str] = None,
+        search: str | None = None,
         page: int = 1,
         limit: int = 20,
     ) -> OperationListResponse:
@@ -79,10 +76,7 @@ class OperationService:
 
         department_ids = list({item.department_id for item in items if item.department_id})
 
-        # 3. Batch fetch names in parallel (1 query per collection)
         departments = await department_repository.get_departments_by_ids(department_ids)
-
-        # Build fast lookup maps: {ObjectId: "Name"}
         department_map = {d.id: d.name for d in departments}
 
         return OperationListResponse(
@@ -90,12 +84,12 @@ class OperationService:
             page=page,
             limit=limit,
             items=[
-            self._to_response(
-                item,
-                department_name=department_map.get(item.department_id),
-            )
-            for item in items
-        ],
+                self._to_response(
+                    item,
+                    department_name=department_map.get(item.department_id),
+                )
+                for item in items
+            ],
         )
 
     async def get_operation_by_id(self, operation_id: str) -> OperationResponse:
@@ -109,7 +103,6 @@ class OperationService:
     ) -> OperationResponse:
         operation = await self._get_operation_model(operation_id)
 
-        # Validate duplicate name if changing
         if payload.name and payload.name != operation.name:
             existing_name = await operation_repository.get_operation_by_name(payload.name)
             if existing_name:
@@ -119,7 +112,6 @@ class OperationService:
                 )
             operation.name = payload.name
 
-        # Validate duplicate code if changing
         if payload.code is not None and payload.code != operation.code:
             if payload.code.strip():
                 existing_code = await operation_repository.get_operation_by_code(payload.code)
@@ -132,7 +124,6 @@ class OperationService:
             else:
                 operation.code = None
 
-        # Validate department existence if changing
         if payload.department_id and payload.department_id != operation.department_id:
             department = await department_repository.get_department_by_id(payload.department_id)
             if not department:
@@ -150,7 +141,7 @@ class OperationService:
 
         return self._to_response(updated_operation)
 
-    async def delete_operation(self, operation_id: str) -> dict:
+    async def delete_operation(self, operation_id: str) -> dict[str, str]:
         operation = await self._get_operation_model(operation_id)
         await operation_repository.delete_operation(operation)
         return {"message": f"Operation '{operation.name}' deleted successfully."}
@@ -171,16 +162,16 @@ class OperationService:
         return operation
 
     def _to_response(
-            self, 
-            operation: Operation,
-            department_name: Optional[str] = None
-        ) -> OperationResponse:
+        self,
+        operation: Operation,
+        department_name: str | None = None,
+    ) -> OperationResponse:
         return OperationResponse(
             _id=str(operation.id),
             name=operation.name,
             code=operation.code,
             departmentId=str(operation.department_id),
-            departmentName=str(department_name),
+            departmentName=str(department_name or ""),
             status=operation.status,
             createdAt=operation.created_at,
             updatedAt=operation.updated_at,

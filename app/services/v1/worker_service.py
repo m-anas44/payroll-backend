@@ -1,22 +1,23 @@
 from datetime import datetime, timezone
-from typing import Optional, Dict
+
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
-from app.models.worker import Worker
 from app.models.department import Department
-from app.repository.v1.worker_repository import worker_repository
+from app.models.worker import Worker
 from app.repository.v1.department_repository import department_repository
+from app.repository.v1.worker_repository import worker_repository
+from app.schemas.index import PoliceVerificationStatus, WorkerStatus
 from app.schemas.v1.worker import (
     WorkerCreateRequest,
-    WorkerUpdateRequest,
-    WorkerResponse,
     WorkerListResponse,
+    WorkerResponse,
+    WorkerUpdateRequest,
 )
-from app.schemas.index import WorkerStatus, PoliceVerificationStatus
 
 
 class WorkerService:
+
     async def _get_worker_model(self, worker_id: str) -> Worker:
         if not PydanticObjectId.is_valid(worker_id):
             raise HTTPException(
@@ -32,7 +33,7 @@ class WorkerService:
             )
         return worker
 
-    def _to_response(self, worker: Worker, department_name: Optional[str] = None) -> WorkerResponse:
+    def _to_response(self, worker: Worker, department_name: str | None = None) -> WorkerResponse:
         return WorkerResponse(
             _id=str(worker.id),
             name=worker.name,
@@ -53,7 +54,6 @@ class WorkerService:
         )
 
     async def create_worker(self, payload: WorkerCreateRequest) -> WorkerResponse:
-        # Check duplicate CNIC
         existing_cnic = await worker_repository.get_worker_by_cnic(payload.cnic)
         if existing_cnic:
             raise HTTPException(
@@ -61,7 +61,6 @@ class WorkerService:
                 detail=f"Worker with CNIC '{payload.cnic}' already exists.",
             )
 
-        # Validate department existence
         department = await department_repository.get_department_by_id(payload.department_id)
         if not department:
             raise HTTPException(
@@ -89,10 +88,10 @@ class WorkerService:
 
     async def get_workers(
         self,
-        status_filter: Optional[WorkerStatus] = None,
-        department_id: Optional[str] = None,
-        police_verification: Optional[PoliceVerificationStatus] = None,
-        search: Optional[str] = None,
+        status_filter: WorkerStatus | None = None,
+        department_id: str | None = None,
+        police_verification: PoliceVerificationStatus | None = None,
+        search: str | None = None,
         page: int = 1,
         limit: int = 10,
     ) -> WorkerListResponse:
@@ -124,8 +123,7 @@ class WorkerService:
             search=search,
         )
 
-        # Batch-fetch department names for the retrieved page of workers
-        dept_map: Dict[str, str] = {}
+        dept_map: dict[str, str] = {}
         unique_dept_ids = list({item.department_id for item in items if item.department_id})
 
         if unique_dept_ids:
@@ -140,8 +138,8 @@ class WorkerService:
             limit=limit,
             items=[
                 self._to_response(
-                    item, 
-                    department_name=dept_map.get(str(item.department_id))
+                    item,
+                    department_name=dept_map.get(str(item.department_id)),
                 )
                 for item in items
             ],
@@ -158,7 +156,6 @@ class WorkerService:
     ) -> WorkerResponse:
         worker = await self._get_worker_model(worker_id)
 
-        # Validate duplicate CNIC if changing
         if payload.cnic and payload.cnic != worker.cnic:
             existing_cnic = await worker_repository.get_worker_by_cnic(payload.cnic)
             if existing_cnic and str(existing_cnic.id) != str(worker.id):
@@ -168,7 +165,6 @@ class WorkerService:
                 )
             worker.cnic = payload.cnic
 
-        # Validate department if changing
         if payload.department_id and payload.department_id != worker.department_id:
             dept = await department_repository.get_department_by_id(payload.department_id)
             if not dept:
@@ -204,9 +200,10 @@ class WorkerService:
 
         return self._to_response(updated_worker)
 
-    async def delete_worker(self, worker_id: str) -> dict:
+    async def delete_worker(self, worker_id: str) -> dict[str, str]:
         worker = await self._get_worker_model(worker_id)
         await worker_repository.delete_worker(worker)
         return {"message": f"Worker '{worker.name}' deleted successfully."}
+
 
 worker_service = WorkerService()

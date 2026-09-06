@@ -29,7 +29,8 @@ class TestAuthSchemasUnit:
             role=UserRole.OPERATOR,
             status=Status.ACTIVE,
         )
-        resp = LoginResponse(accessToken="mock_jwt_token", user=summary)
+        resp = LoginResponse(accessToken="mock_jwt_token", refreshToken="mock_refresh_token", user=summary)
         serialized = resp.model_dump(by_alias=True)
         assert serialized["accessToken"] == "mock_jwt_token"
+        assert serialized["refreshToken"] == "mock_refresh_token"
         assert "access_token" not in serialized

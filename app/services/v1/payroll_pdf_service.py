@@ -1,12 +1,15 @@
 from datetime import datetime
+from decimal import Decimal
 from io import BytesIO
-from reportlab.lib.pagesizes import letter, A4
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import inch
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, PageBreak
+from typing import Any
+
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_RIGHT, TA_LEFT
-from typing import Dict, List, Optional
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4, letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import inch
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
 
 class PayrollPDFService:
     """Service for generating payroll-related PDFs."""
@@ -26,7 +29,7 @@ class PayrollPDFService:
             alignment=TA_CENTER,
             fontName='Helvetica-Bold'
         ))
-        
+
         self.styles.add(ParagraphStyle(
             name='CustomHeading',
             parent=self.styles['Heading2'],
@@ -51,20 +54,20 @@ class PayrollPDFService:
         department: str,
         payroll_month: int,
         payroll_year: int,
-        working_days: float,
-        sunday_days: float,
-        total_days: float,
-        production_quantity: float,
-        production_amount: float,
-        other_earnings: float,
-        allowance_amount: float,
-        minimum_wage_adjustment: float,
-        gross_amount: float,
-        advance_amount: float,
-        eobi_amount: float,
-        other_deductions: float,
-        deduction_amount: float,
-        net_amount: float,
+        working_days: Decimal | float,
+        sunday_days: Decimal | float,
+        total_days: Decimal | float,
+        production_quantity: Decimal | float,
+        production_amount: Decimal | float,
+        other_earnings: Decimal | float,
+        allowance_amount: Decimal | float,
+        minimum_wage_adjustment: Decimal | float,
+        gross_amount: Decimal | float,
+        advance_amount: Decimal | float,
+        eobi_amount: Decimal | float,
+        other_deductions: Decimal | float,
+        deduction_amount: Decimal | float,
+        net_amount: Decimal | float,
     ) -> BytesIO:
         """Generate a PDF for a worker's payroll."""
         buffer = BytesIO()
@@ -84,7 +87,7 @@ class PayrollPDFService:
             ["CNIC:", cnic],
             ["Department:", department],
         ]
-        
+
         worker_table = Table(worker_info, colWidths=[2 * inch, 4 * inch])
         worker_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f1f5f9')),
@@ -220,7 +223,7 @@ class PayrollPDFService:
         self,
         payroll_month: int,
         payroll_year: int,
-        report_rows: List[Dict],
+        report_rows: list[dict[str, Any]],
     ) -> BytesIO:
         """Generate a PDF for labour-wise summary report."""
         buffer = BytesIO()
@@ -280,14 +283,12 @@ class PayrollPDFService:
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
             ('FONTSIZE', (0, 0), (-1, 0), 8),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 6),
-            
-            # Data rows
+
             ('ALIGN', (0, 1), (2, -2), 'LEFT'),
             ('ALIGN', (3, 1), (-1, -2), 'RIGHT'),
             ('FONTSIZE', (0, 1), (-1, -2), 8),
             ('BOTTOMPADDING', (0, 1), (-1, -2), 4),
-            
-            # Totals row
+
             ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#f1f5f9')),
             ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
             ('FONTSIZE', (0, -1), (-1, -1), 8),
@@ -295,7 +296,7 @@ class PayrollPDFService:
             ('ALIGN', (3, -1), (-1, -1), 'RIGHT'),
             ('TOPPADDING', (0, -1), (-1, -1), 6),
             ('BOTTOMPADDING', (0, -1), (-1, -1), 6),
-            
+
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
@@ -315,7 +316,7 @@ class PayrollPDFService:
         self,
         payroll_month: int,
         payroll_year: int,
-        report_rows: List[Dict],
+        report_rows: list[dict[str, Any]],
     ) -> BytesIO:
         """Generate a PDF for department-wise summary report."""
         buffer = BytesIO()
@@ -376,14 +377,12 @@ class PayrollPDFService:
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
             ('FONTSIZE', (0, 0), (-1, 0), 9),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
-            
-            # Data rows
+
             ('ALIGN', (0, 1), (0, -2), 'LEFT'),
             ('ALIGN', (1, 1), (-1, -2), 'RIGHT'),
             ('FONTSIZE', (0, 1), (-1, -2), 9),
             ('BOTTOMPADDING', (0, 1), (-1, -2), 6),
-            
-            # Totals row
+
             ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#f1f5f9')),
             ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
             ('FONTSIZE', (0, -1), (-1, -1), 9),
@@ -391,7 +390,7 @@ class PayrollPDFService:
             ('ALIGN', (1, -1), (-1, -1), 'RIGHT'),
             ('TOPPADDING', (0, -1), (-1, -1), 8),
             ('BOTTOMPADDING', (0, -1), (-1, -1), 8),
-            
+
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
@@ -408,5 +407,4 @@ class PayrollPDFService:
         return buffer
 
 
-# Singleton instance
 payroll_pdf_service = PayrollPDFService()

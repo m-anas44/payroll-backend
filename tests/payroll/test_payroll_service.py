@@ -31,13 +31,13 @@ class TestPayrollServiceLogic:
 
         mock_w1_entry = MagicMock()
         mock_w1_entry.worker_id = w1_id
-        mock_w1_entry.quantity = 100.0
-        mock_w1_entry.earned_amount = 1000.0
+        mock_w1_entry.quantity = Decimal("100.0")
+        mock_w1_entry.earned_amount = Decimal("1000.0")
 
         mock_w2_entry = MagicMock()
         mock_w2_entry.worker_id = w2_id
-        mock_w2_entry.quantity = 150.0
-        mock_w2_entry.earned_amount = 1500.0
+        mock_w2_entry.quantity = Decimal("150.0")
+        mock_w2_entry.earned_amount = Decimal("1500.0")
 
         # Create multi-worker entry
         multi_entry = MagicMock()
@@ -110,9 +110,9 @@ class TestPayrollServiceLogic:
         req = PayrollAdjustmentRequest(
             payrollId=payroll_id,
             workerId=worker_id,
-            allowanceAmount=2000.0,  # Dearness allowance +2000
-            advanceAmount=1500.0,   # Advance deduction -1500
-            eobiAmount=300.0,       # EOBI deduction -300
+            allowanceAmount=Decimal("2000.0"),  # Dearness allowance +2000
+            advanceAmount=Decimal("1500.0"),   # Advance deduction -1500
+            eobiAmount=Decimal("300.0"),       # EOBI deduction -300
         )
 
         resp = await payroll_service.update_payroll_adjustment(req)
@@ -120,6 +120,6 @@ class TestPayrollServiceLogic:
         # Gross = 10000 + 2000 = 12000
         # Deduction = 1500 + 300 = 1800
         # Net = 12000 - 1800 = 10200
-        assert resp.gross_amount == 12000.0
-        assert resp.deduction_amount == 1800.0
-        assert resp.net_amount == 10200.0
+        assert resp.gross_amount == Decimal("12000.0")
+        assert resp.deduction_amount == Decimal("1800.0")
+        assert resp.net_amount == Decimal("10200.0")

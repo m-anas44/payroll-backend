@@ -1,48 +1,68 @@
-from fastapi import APIRouter, status, Depends
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Request, status
+
+from app.api.response import create_response
+from app.core.security import get_current_user
+from app.models.user import User
+from app.schemas.response import BaseResponse
 from app.schemas.v1.auth import (
     LoginRequest,
     LoginResponse,
     RefreshRequest,
     RefreshResponse,
+    UserSummary,
 )
-from app.models.user import User
 from app.services.v1.auth_service import auth_service
-from app.core.security import get_current_user
 
 router = APIRouter()
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 @router.post(
     "/login",
-    response_model=LoginResponse,
+    response_model=BaseResponse[LoginResponse],
     status_code=status.HTTP_200_OK,
     summary="User login — returns access token and refresh token",
 )
-async def login(payload: LoginRequest):
-    return await auth_service.login(payload)
+async def login(request: Request, payload: LoginRequest) -> BaseResponse[LoginResponse]:
+    result = await auth_service.login(payload)
+    return create_response(data=result, message="Login successful", request=request)
 
 
 @router.post(
     "/refresh",
-    response_model=RefreshResponse,
+    response_model=BaseResponse[RefreshResponse],
     status_code=status.HTTP_200_OK,
     summary="Exchange a valid refresh token for a new access token",
 )
-async def refresh_token(payload: RefreshRequest):
-    return await auth_service.refresh(payload.refresh_token)
+async def refresh_token(request: Request, payload: RefreshRequest) -> BaseResponse[RefreshResponse]:
+    result = await auth_service.refresh(payload.refresh_token)
+    return create_response(data=result, message="Token refreshed successfully", request=request)
 
 
 @router.post(
     "/logout",
+    response_model=BaseResponse[dict[str, bool]],
     status_code=status.HTTP_200_OK,
     summary="Logout — client must clear cookies",
 )
-async def logout():
-    """Stateless logout. The client is responsible for clearing access/refresh cookies."""
-    return {"success": True}
+async def logout(request: Request) -> BaseResponse[dict[str, bool]]:
+    return create_response(data={"success": True}, message="Logout successful", request=request)
 
 
-@router.get("/me")
-async def get_my_profile(current_user: User = Depends(get_current_user)):
-    return current_user
+@router.get(
+    "/me",
+    response_model=BaseResponse[UserSummary],
+    status_code=status.HTTP_200_OK,
+    summary="Get current authenticated user profile",
+)
+async def get_my_profile(request: Request, current_user: CurrentUser) -> BaseResponse[UserSummary]:
+    user_summary = UserSummary(
+        id=str(current_user.id),
+        name=current_user.name,
+        email=current_user.email,
+        role=current_user.role,
+        status=current_user.status,
+    )
+    return create_response(data=user_summary, message="Profile retrieved successfully", request=request)

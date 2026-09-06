@@ -1,85 +1,100 @@
-from typing import Optional
-from fastapi import APIRouter, Depends, Query, status
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Query, Request, status
+
+from app.api.response import create_response
 from app.core.security import get_current_admin_user
 from app.models.user import User
+from app.schemas.response import BaseResponse
 from app.schemas.v1.operation import (
     OperationCreateRequest,
-    OperationUpdateRequest,
-    OperationResponse,
     OperationListResponse,
+    OperationResponse,
+    OperationUpdateRequest,
 )
 from app.services.v1.operation_service import operation_service
 
 router = APIRouter(prefix="/operations")
+CurrentAdminUser = Annotated[User, Depends(get_current_admin_user)]
 
 
 @router.post(
     "",
-    response_model=OperationResponse,
+    response_model=BaseResponse[OperationResponse],
     status_code=status.HTTP_201_CREATED,
     summary="Create a new operation",
 )
 async def create_operation(
+    request: Request,
     payload: OperationCreateRequest,
-    current_user: User = Depends(get_current_admin_user),
-):
-    return await operation_service.create_operation(payload)
+    current_user: CurrentAdminUser,
+) -> BaseResponse[OperationResponse]:
+    result = await operation_service.create_operation(payload)
+    return create_response(data=result, message="Operation created successfully", request=request)
 
 
 @router.get(
     "",
-    response_model=OperationListResponse,
+    response_model=BaseResponse[OperationListResponse],
     status_code=status.HTTP_200_OK,
     summary="Get paginated list of operations with search",
 )
 async def get_operations(
-    search: Optional[str] = Query(None, description="Search term for operation name or code"),
+    request: Request,
+    current_user: CurrentAdminUser,
+    search: str | None = Query(None, description="Search term for operation name or code"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
-    current_user: User = Depends(get_current_admin_user),
-):
-    return await operation_service.get_operations(
+) -> BaseResponse[OperationListResponse]:
+    result = await operation_service.get_operations(
         search=search,
         page=page,
         limit=limit,
     )
+    return create_response(data=result, message="Operations retrieved successfully", request=request)
 
 
 @router.get(
     "/{operation_id}",
-    response_model=OperationResponse,
+    response_model=BaseResponse[OperationResponse],
     status_code=status.HTTP_200_OK,
     summary="Get operation details by ID",
 )
 async def get_operation_by_id(
+    request: Request,
     operation_id: str,
-    current_user: User = Depends(get_current_admin_user),
-):
-    return await operation_service.get_operation_by_id(operation_id)
+    current_user: CurrentAdminUser,
+) -> BaseResponse[OperationResponse]:
+    result = await operation_service.get_operation_by_id(operation_id)
+    return create_response(data=result, message="Operation retrieved successfully", request=request)
 
 
 @router.put(
     "/{operation_id}",
-    response_model=OperationResponse,
+    response_model=BaseResponse[OperationResponse],
     status_code=status.HTTP_200_OK,
     summary="Update operation details",
 )
 async def update_operation(
+    request: Request,
     operation_id: str,
     payload: OperationUpdateRequest,
-    current_user: User = Depends(get_current_admin_user),
-):
-    return await operation_service.update_operation(operation_id, payload)
+    current_user: CurrentAdminUser,
+) -> BaseResponse[OperationResponse]:
+    result = await operation_service.update_operation(operation_id, payload)
+    return create_response(data=result, message="Operation updated successfully", request=request)
 
 
 @router.delete(
     "/{operation_id}",
+    response_model=BaseResponse[dict[str, str]],
     status_code=status.HTTP_200_OK,
     summary="Delete an operation by ID",
 )
 async def delete_operation(
+    request: Request,
     operation_id: str,
-    current_user: User = Depends(get_current_admin_user),
-):
-    return await operation_service.delete_operation(operation_id)
+    current_user: CurrentAdminUser,
+) -> BaseResponse[dict[str, str]]:
+    result = await operation_service.delete_operation(operation_id)
+    return create_response(data=result, message="Operation deleted successfully", request=request)

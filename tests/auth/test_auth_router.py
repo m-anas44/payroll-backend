@@ -1,9 +1,10 @@
-import pytest
 from unittest.mock import patch
-from fastapi import status
 
-from app.schemas.v1.auth import LoginResponse, UserSummary
+from fastapi import status
+import pytest
+
 from app.core.security import get_current_user
+from app.schemas.v1.auth import LoginResponse, UserSummary
 
 
 class TestAuthRouterIntegration:
@@ -15,6 +16,7 @@ class TestAuthRouterIntegration:
     ):
         mock_service_login.return_value = LoginResponse(
             accessToken="mock_token",
+            refreshToken="mock_refresh_token",
             user=UserSummary(
                 id=str(sample_user.id),
                 name=sample_user.name,
@@ -27,7 +29,9 @@ class TestAuthRouterIntegration:
         response = await client.post("/api/auth/login", json=valid_login_payload)
 
         assert response.status_code == status.HTTP_200_OK
-        data = response.json()
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
         assert data["accessToken"] == "mock_token"
         assert data["user"]["email"] == "jane.doe@example.com"
 
@@ -40,4 +44,8 @@ class TestAuthRouterIntegration:
         response = await client.get("/api/auth/me")
 
         assert response.status_code == status.HTTP_200_OK
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
+        assert data["email"] == sample_user.email
         app.dependency_overrides.clear()

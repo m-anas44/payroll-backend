@@ -1,5 +1,5 @@
-import pytest
 from unittest.mock import patch
+import pytest
 
 from app.core.security import get_current_admin_user
 from app.schemas.v1.operation import OperationListResponse
@@ -19,9 +19,12 @@ class TestCreateOperationEndpointIntegration:
         response = await client.post("/api/admin/operations", json=valid_operation_payload)
 
         assert response.status_code == 201
-        data = response.json()
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
         assert data["name"] == "Sleeve Stitching"
         assert data["code"] == "OP-STITCH-01"
+        app.dependency_overrides.clear()
 
 
 class TestGetOperationsEndpointIntegration:
@@ -43,10 +46,13 @@ class TestGetOperationsEndpointIntegration:
         response = await client.get("/api/admin/operations?search=stitching")
 
         assert response.status_code == 200
-        data = response.json()
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
         assert data["total"] == 1
         assert len(data["items"]) == 1
         assert data["items"][0]["name"] == "Sleeve Stitching"
+        app.dependency_overrides.clear()
 
 
 class TestGetOperationByIdEndpointIntegration:
@@ -63,7 +69,10 @@ class TestGetOperationByIdEndpointIntegration:
         response = await client.get("/api/admin/operations/60c72b2f9b1d8b2a3c8e4f66")
 
         assert response.status_code == 200
-        assert response.json()["_id"] == "60c72b2f9b1d8b2a3c8e4f66"
+        res_json = response.json()
+        assert res_json["success"] is True
+        assert res_json["data"]["_id"] == "60c72b2f9b1d8b2a3c8e4f66"
+        app.dependency_overrides.clear()
 
 
 class TestUpdateOperationEndpointIntegration:
@@ -83,6 +92,9 @@ class TestUpdateOperationEndpointIntegration:
         )
 
         assert response.status_code == 200
+        res_json = response.json()
+        assert res_json["success"] is True
+        app.dependency_overrides.clear()
 
 
 class TestDeleteOperationEndpointIntegration:
@@ -99,4 +111,7 @@ class TestDeleteOperationEndpointIntegration:
         response = await client.delete("/api/admin/operations/60c72b2f9b1d8b2a3c8e4f66")
 
         assert response.status_code == 200
-        assert "deleted successfully" in response.json()["message"]
+        res_json = response.json()
+        assert res_json["success"] is True
+        assert "deleted successfully" in res_json["data"]["message"]
+        app.dependency_overrides.clear()

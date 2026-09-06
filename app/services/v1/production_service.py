@@ -1,30 +1,31 @@
 import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional, List, Dict
-from beanie import PydanticObjectId
-from fastapi import HTTPException, status
+from typing import Any
 
-from app.models.user import User
 from app.models.production_entry import ProductionEntry, ProductionWorkerEntry
-from app.repository.v1.production_repository import production_repository
-from app.repository.v1.worker_repository import worker_repository
-from app.repository.v1.department_repository import department_repository
+from app.models.user import User
 from app.repository.v1.article_repository import article_repository
+from app.repository.v1.department_repository import department_repository
 from app.repository.v1.operation_repository import operation_repository
+from app.repository.v1.production_repository import production_repository
 from app.repository.v1.rate_repository import rate_repository
+from app.repository.v1.worker_repository import worker_repository
+from app.schemas.index import ProductionStatus, UserRole, WorkerStatus
 from app.schemas.v1.production import (
+    ProductionBatchCreateRequest,
+    ProductionBatchResponse,
     ProductionCreateRequest,
     ProductionItemCreate,
-    ProductionBatchCreateRequest,
-    ProductionUpdateRequest,
-    ProductionStatusUpdateRequest,
-    ProductionResponse,
-    ProductionWorkerResponse,
     ProductionListResponse,
-    ProductionBatchResponse,
+    ProductionResponse,
+    ProductionStatusUpdateRequest,
+    ProductionUpdateRequest,
+    ProductionWorkerResponse,
 )
-from app.schemas.index import UserRole, ProductionStatus, WorkerStatus
+from beanie import PydanticObjectId
+from fastapi import HTTPException, status
+from loguru import logger
 
 
 class ProductionService:
@@ -44,15 +45,14 @@ class ProductionService:
         await payroll_service.auto_reconcile_for_production(payload.production_date)
         return await self._to_enriched_response(saved)
 
-
     async def create_batch_entries(
         self,
         payload: ProductionBatchCreateRequest,
         current_user: User,
     ) -> ProductionBatchResponse:
         """Batch entry endpoint for submitting daily production logs for single or multiple workers at once."""
-        created_entries: List[ProductionEntry] = []
-        errors: List[dict] = []
+        created_entries: list[ProductionEntry] = []
+        errors: list[dict[str, Any]] = []
 
         for idx, item in enumerate(payload.items):
             try:
@@ -66,12 +66,11 @@ class ProductionService:
                 first_w_id = str(item.worker_id) if item.worker_id else (str(item.workers[0].worker_id) if item.workers else "")
                 errors.append({"index": idx, "workerId": first_w_id, "error": e.detail})
 
-        saved_entries: List[ProductionEntry] = []
+        saved_entries: list[ProductionEntry] = []
         if created_entries:
             saved_entries = await production_repository.create_entries_batch(created_entries)
             from app.services.v1.payroll_service import payroll_service
             await payroll_service.auto_reconcile_for_production(payload.production_date)
-
 
         all_worker_ids = set()
         for e in saved_entries:
@@ -94,14 +93,14 @@ class ProductionService:
 
     async def get_entries(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
-        worker_id: Optional[str] = None,
-        department_id: Optional[str] = None,
-        article_id: Optional[str] = None,
-        operation_id: Optional[str] = None,
-        status_filter: Optional[ProductionStatus] = None,
-        entered_by: Optional[str] = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        worker_id: str | None = None,
+        department_id: str | None = None,
+        article_id: str | None = None,
+        operation_id: str | None = None,
+        status_filter: ProductionStatus | None = None,
+        entered_by: str | None = None,
         page: int = 1,
         limit: int = 20,
     ) -> ProductionListResponse:
@@ -227,7 +226,6 @@ class ProductionService:
             entry.quantity = payload.quantity
             recalculate_amount = True
 
-        # Fetch rate if recalculation needed
         effective_rate = await rate_repository.get_effective_rate_on_date(
             operation_id=entry.operation_id,
             target_date=entry.production_date,
@@ -241,7 +239,6 @@ class ProductionService:
         entry.rate_id = effective_rate.id
         entry.applied_rate = effective_rate.amount
 
-        # Update workers if explicit worker payload passed
         if payload.workers is not None and len(payload.workers) > 0:
             num_workers = len(payload.workers)
             for w_in in payload.workers:
@@ -251,14 +248,14 @@ class ProductionService:
                 if worker.status != WorkerStatus.ACTIVE:
                     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Worker '{worker.name}' is inactive.")
 
-            new_worker_entries: List[ProductionWorkerEntry] = []
+            new_worker_entries: list[ProductionWorkerEntry] = []
             if entry.is_group_task:
-                group_qty = payload.total_group_quantity or entry.total_group_quantity or entry.quantity
+                group_qty = payload.total_group_quantity or entry.total_group_quantity or entry.quantity or Decimal("0")
                 split_mode = payload.split_mode or "equal"
                 if split_mode == "equal":
-                    per_worker_qty = round(group_qty / num_workers, 4)
+                    per_worker_qty = round(group_qty / Decimal(num_workers), 4)
                     for w_in in payload.workers:
-                        w_rate = w_in.effective_rate or effective_rate.amount
+                        w_rate = Decimal(str(w_in.effective_rate or effective_rate.amount))
                         w_earned = round(per_worker_qty * w_rate, 4)
                         new_worker_entries.append(
                             ProductionWorkerEntry(
@@ -269,15 +266,15 @@ class ProductionService:
                             )
                         )
                 else:
-                    custom_sum = sum((w.quantity or 0.0) for w in payload.workers)
-                    if abs(custom_sum - group_qty) > 0.001:
+                    custom_sum = sum((w.quantity or Decimal("0")) for w in payload.workers)
+                    if abs(custom_sum - group_qty) > Decimal("0.001"):
                         raise HTTPException(
                             status_code=status.HTTP_400_BAD_REQUEST,
                             detail=f"Custom worker quantities sum ({custom_sum}) does not equal total group quantity ({group_qty}).",
                         )
                     for w_in in payload.workers:
-                        w_qty = w_in.quantity or 0.0
-                        w_rate = w_in.effective_rate or effective_rate.amount
+                        w_qty = w_in.quantity or Decimal("0")
+                        w_rate = Decimal(str(w_in.effective_rate or effective_rate.amount))
                         w_earned = round(w_qty * w_rate, 4)
                         new_worker_entries.append(
                             ProductionWorkerEntry(
@@ -291,8 +288,8 @@ class ProductionService:
                 entry.quantity = group_qty
             else:
                 for w_in in payload.workers:
-                    w_qty = w_in.quantity or 0.0
-                    w_rate = w_in.effective_rate or effective_rate.amount
+                    w_qty = w_in.quantity or Decimal("0")
+                    w_rate = Decimal(str(w_in.effective_rate or effective_rate.amount))
                     w_earned = round(w_qty * w_rate, 4)
                     new_worker_entries.append(
                         ProductionWorkerEntry(
@@ -312,10 +309,9 @@ class ProductionService:
                 entry.worker_id = None
 
         elif recalculate_amount:
-            # Re-proportion existing workers if only overall quantity or rate changed
             if entry.workers:
-                orig_sum_qty = sum(w.quantity for w in entry.workers) or 1.0
-                ratio = entry.quantity / orig_sum_qty
+                orig_sum_qty = sum(w.quantity for w in entry.workers) or Decimal("1.0")
+                ratio = (entry.quantity or Decimal("0")) / orig_sum_qty
                 updated_workers = []
                 for w in entry.workers:
                     new_w_qty = round(w.quantity * ratio, 4)
@@ -331,7 +327,7 @@ class ProductionService:
                 entry.workers = updated_workers
                 entry.total_amount = sum(w.earned_amount for w in updated_workers)
             else:
-                entry.total_amount = round(entry.quantity * effective_rate.amount, 4)
+                entry.total_amount = round((entry.quantity or Decimal("0")) * effective_rate.amount, 4)
 
         if payload.notes is not None:
             entry.notes = payload.notes
@@ -344,22 +340,20 @@ class ProductionService:
         await payroll_service.auto_reconcile_for_production(updated.production_date)
         return await self._to_enriched_response(updated)
 
-
-    async def update_bulk_status(self, payload: ProductionStatusUpdateRequest) -> dict:
+    async def update_bulk_status(self, payload: ProductionStatusUpdateRequest) -> dict[str, str]:
         modified_count = await production_repository.update_bulk_status(
             entry_ids=payload.entry_ids,
             new_status=payload.status,
         )
         return {"message": f"Successfully updated status to '{payload.status.value}' for {modified_count} entries."}
 
-    async def delete_entry(self, entry_id: str) -> dict:
+    async def delete_entry(self, entry_id: str) -> dict[str, str]:
         entry = await self._get_entry_model(entry_id)
         prod_date = entry.production_date
         await production_repository.delete_entry(entry)
         from app.services.v1.payroll_service import payroll_service
         await payroll_service.auto_reconcile_for_production(prod_date)
         return {"message": "Production entry deleted successfully."}
-
 
     async def _build_production_model(
         self,
@@ -371,15 +365,13 @@ class ProductionService:
         article_id = payload.article_id
         operation_id = payload.operation_id
 
-        # 1. Operator Department Authorization Check
         if current_user.role == UserRole.OPERATOR:
-            if department_id not in current_user.department_ids:
+            if department_id not in (current_user.department_ids or []):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Operator is not authorized to submit production for this department.",
                 )
 
-        # 2. Department, Article, Operation Validation
         dept = await department_repository.get_department_by_id(department_id)
         if not dept:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Department ID '{department_id}' not found.")
@@ -392,7 +384,6 @@ class ProductionService:
         if not operation:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Operation ID '{operation_id}' not found.")
 
-        # 3. Effective Rate Resolution
         effective_rate = await rate_repository.get_effective_rate_on_date(
             operation_id=operation_id,
             target_date=production_date,
@@ -403,17 +394,15 @@ class ProductionService:
                 detail=f"No active rate found for this operation on {production_date.strftime('%Y-%m-%d')}.",
             )
 
-        applied_rate = effective_rate.amount
+        applied_rate = Decimal(str(effective_rate.amount))
 
-        # 4. Multi-Worker vs Single Worker Construction
-        worker_entries: List[ProductionWorkerEntry] = []
+        worker_entries: list[ProductionWorkerEntry] = []
         is_group = bool(payload.is_group_task)
         total_group_qty = payload.total_group_quantity
 
         if payload.workers and len(payload.workers) > 0:
             num_workers = len(payload.workers)
 
-            # Validate all workers existence & status
             for w_in in payload.workers:
                 worker = await worker_repository.get_worker_by_id(w_in.worker_id)
                 if not worker:
@@ -434,23 +423,24 @@ class ProductionService:
                     production_date=production_date,
                 )
                 if existing_log:
+                    logger.debug(f"Existing log found for worker: {existing_log}")
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail=f"A production log already exists for worker '{worker.name}' on {production_date.strftime('%Y-%m-%d')} for this article and operation.",
                     )
 
             if is_group:
-                if not total_group_qty or total_group_qty <= 0:
+                if not total_group_qty or total_group_qty <= Decimal("0"):
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Group task requires a positive totalGroupQuantity.",
+                        detail="Group task requires a positive total group quantity.",
                     )
 
                 split_mode = payload.split_mode or "equal"
                 if split_mode == "equal":
-                    per_worker_qty = round(total_group_qty / num_workers, 4)
+                    per_worker_qty = round(total_group_qty / Decimal(num_workers), 4)
                     for w_in in payload.workers:
-                        w_rate = w_in.effective_rate or applied_rate
+                        w_rate = Decimal(str(w_in.effective_rate or applied_rate))
                         w_earned = round(per_worker_qty * w_rate, 4)
                         worker_entries.append(
                             ProductionWorkerEntry(
@@ -460,21 +450,21 @@ class ProductionService:
                                 earned_amount=w_earned,
                             )
                         )
-                else:  # Custom allocation mode
-                    custom_sum = sum((w.quantity or 0.0) for w in payload.workers)
-                    if abs(custom_sum - total_group_qty) > 0.001:
+                else:
+                    custom_sum = sum((w.quantity or Decimal("0")) for w in payload.workers)
+                    if abs(custom_sum - total_group_qty) > Decimal("0.001"):
                         raise HTTPException(
                             status_code=status.HTTP_400_BAD_REQUEST,
                             detail=f"Custom worker quantities sum ({custom_sum}) does not equal total group quantity ({total_group_qty}).",
                         )
                     for w_in in payload.workers:
-                        w_qty = w_in.quantity or 0.0
-                        if w_qty <= 0:
+                        w_qty = w_in.quantity or Decimal("0")
+                        if w_qty <= Decimal("0"):
                             raise HTTPException(
                                 status_code=status.HTTP_400_BAD_REQUEST,
                                 detail="Every assigned worker in custom allocation must have a positive quantity.",
                             )
-                        w_rate = w_in.effective_rate or applied_rate
+                        w_rate = Decimal(str(w_in.effective_rate or applied_rate))
                         w_earned = round(w_qty * w_rate, 4)
                         worker_entries.append(
                             ProductionWorkerEntry(
@@ -485,15 +475,14 @@ class ProductionService:
                             )
                         )
             else:
-                # Individual multi-worker entries
                 for w_in in payload.workers:
-                    w_qty = w_in.quantity or 0.0
-                    if w_qty <= 0:
+                    w_qty = w_in.quantity or Decimal("0")
+                    if w_qty <= Decimal("0"):
                         raise HTTPException(
                             status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Worker quantity must be greater than 0.",
                         )
-                    w_rate = w_in.effective_rate or applied_rate
+                    w_rate = Decimal(str(w_in.effective_rate or applied_rate))
                     w_earned = round(w_qty * w_rate, 4)
                     worker_entries.append(
                         ProductionWorkerEntry(
@@ -527,10 +516,9 @@ class ProductionService:
             )
 
         else:
-            # Single Worker Entry (Legacy Compatibility)
             w_id = payload.worker_id
-            w_qty = payload.quantity or 0.0
-            if w_qty <= 0:
+            w_qty = payload.quantity or Decimal("0")
+            if w_qty <= Decimal("0"):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Quantity must be greater than 0.",
@@ -591,7 +579,7 @@ class ProductionService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Production entry not found.")
         return entry
 
-    def _parse_object_id(self, val: Optional[str], field_name: str) -> Optional[PydanticObjectId]:
+    def _parse_object_id(self, val: str | None, field_name: str) -> PydanticObjectId | None:
         if not val:
             return None
         return self._parse_required_object_id(val, field_name)
@@ -630,14 +618,14 @@ class ProductionService:
     def _to_response(
         self,
         entry: ProductionEntry,
-        worker_map: Optional[Dict[str, str]] = None,
-        worker_name: Optional[str] = None,
-        department_name: Optional[str] = None,
-        article_number: Optional[str] = None,
-        operation_name: Optional[str] = None,
+        worker_map: dict[str, str] | None = None,
+        worker_name: str | None = None,
+        department_name: str | None = None,
+        article_number: str | None = None,
+        operation_name: str | None = None,
     ) -> ProductionResponse:
         worker_map = worker_map or {}
-        worker_responses: List[ProductionWorkerResponse] = []
+        worker_responses: list[ProductionWorkerResponse] = []
 
         if entry.workers:
             for w in entry.workers:
@@ -657,9 +645,9 @@ class ProductionService:
                 ProductionWorkerResponse(
                     workerId=w_str_id,
                     workerName=worker_name or worker_map.get(w_str_id),
-                    quantity=entry.quantity or 0.0,
-                    effectiveRate=entry.applied_rate or 0.0,
-                    earnedAmount=entry.total_amount or 0.0,
+                    quantity=entry.quantity or Decimal("0"),
+                    effectiveRate=entry.applied_rate or Decimal("0"),
+                    earnedAmount=entry.total_amount or Decimal("0"),
                 )
             )
 
@@ -689,4 +677,4 @@ class ProductionService:
         )
 
 
-production_service = ProductionService()
+production_service = ProductionService()

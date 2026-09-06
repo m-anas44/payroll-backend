@@ -1,12 +1,12 @@
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict, Any
-from beanie import PydanticObjectId
+from typing import Any
 
+from beanie import PydanticObjectId
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError, InvalidHashError
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import settings
 from app.models.user import User
@@ -32,7 +32,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def create_access_token(
     user_id: str,
     role: str,
-    expires_delta: Optional[timedelta] = None,
+    expires_delta: timedelta | None = None,
 ) -> str:
     """Generate short-lived JWT access token (type='access')."""
     if expires_delta:
@@ -42,7 +42,7 @@ def create_access_token(
             minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
         )
 
-    to_encode: Dict[str, Any] = {
+    to_encode: dict[str, Any] = {
         "user_id": user_id,
         "role": role,
         "type": "access",
@@ -66,7 +66,7 @@ def create_refresh_token(
         days=settings.REFRESH_TOKEN_EXPIRE_DAYS
     )
 
-    to_encode: Dict[str, Any] = {
+    to_encode: dict[str, Any] = {
         "user_id": user_id,
         "role": role,
         "type": "refresh",
@@ -81,7 +81,7 @@ def create_refresh_token(
     )
 
 
-def _decode_token(token: str) -> Optional[Dict[str, Any]]:
+def _decode_token(token: str) -> dict[str, Any] | None:
     """Decode a JWT without type validation."""
     try:
         return jwt.decode(
@@ -93,7 +93,7 @@ def _decode_token(token: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
+def decode_access_token(token: str) -> dict[str, Any] | None:
     """Decode and validate a JWT access token. Rejects refresh tokens."""
     payload = _decode_token(token)
     if not payload or payload.get("type") != "access":
@@ -101,7 +101,7 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
     return payload
 
 
-def decode_refresh_token(token: str) -> Optional[Dict[str, Any]]:
+def decode_refresh_token(token: str) -> dict[str, Any] | None:
     """Decode and validate a JWT refresh token. Rejects access tokens."""
     payload = _decode_token(token)
     if not payload or payload.get("type") != "refresh":

@@ -1,5 +1,6 @@
 import pytest
 from datetime import datetime, timezone
+from decimal import Decimal
 from unittest.mock import patch, MagicMock
 from beanie import PydanticObjectId
 from fastapi import HTTPException
@@ -12,14 +13,27 @@ from app.services.v1.production_service import production_service
 class TestDuplicateProductionHandling:
 
     @pytest.mark.asyncio
+    @patch("app.services.v1.production_service.rate_repository.get_effective_rate_on_date")
+    @patch("app.services.v1.production_service.operation_repository.get_operation_by_id")
+    @patch("app.services.v1.production_service.article_repository.get_article_by_id")
+    @patch("app.services.v1.production_service.department_repository.get_department_by_id")
     @patch("app.services.v1.production_service.production_repository.find_existing_entry")
     @patch("app.services.v1.production_service.worker_repository.get_worker_by_id")
     async def test_duplicate_single_worker_raises_400(
         self,
         mock_get_worker,
         mock_find_existing,
+        mock_get_dept,
+        mock_get_article,
+        mock_get_op,
+        mock_get_rate,
         sample_admin_user,
     ):
+        mock_get_dept.return_value = MagicMock()
+        mock_get_article.return_value = MagicMock()
+        mock_get_op.return_value = MagicMock()
+        mock_get_rate.return_value = MagicMock(amount=Decimal("25.50"))
+
         mock_worker = MagicMock(status=WorkerStatus.ACTIVE, name="Nayab Worker")
         mock_get_worker.return_value = mock_worker
 
@@ -47,23 +61,36 @@ class TestDuplicateProductionHandling:
         assert "already exists for worker" in exc.value.detail
 
     @pytest.mark.asyncio
+    @patch("app.services.v1.production_service.rate_repository.get_effective_rate_on_date")
+    @patch("app.services.v1.production_service.operation_repository.get_operation_by_id")
+    @patch("app.services.v1.production_service.article_repository.get_article_by_id")
+    @patch("app.services.v1.production_service.department_repository.get_department_by_id")
     @patch("app.services.v1.production_service.production_repository.find_existing_entry")
     @patch("app.services.v1.production_service.worker_repository.get_worker_by_id")
     async def test_duplicate_group_worker_raises_400(
         self,
         mock_get_worker,
         mock_find_existing,
+        mock_get_dept,
+        mock_get_article,
+        mock_get_op,
+        mock_get_rate,
         sample_admin_user,
     ):
-        mock_w1 = MagicMock(status=WorkerStatus.ACTIVE, name="Worker 1")
-        mock_w2 = MagicMock(status=WorkerStatus.ACTIVE, name="Worker 2")
-        mock_get_worker.side_effect = [mock_w1, mock_w2]
-
-        # Return existing record when checking worker 2
-        mock_find_existing.side_effect = [None, MagicMock()]
+        mock_get_dept.return_value = MagicMock()
+        mock_get_article.return_value = MagicMock()
+        mock_get_op.return_value = MagicMock()
+        mock_get_rate.return_value = MagicMock(amount=Decimal("25.50"))
 
         w1_id = PydanticObjectId()
         w2_id = PydanticObjectId()
+
+        mock_w1 = MagicMock(status=WorkerStatus.ACTIVE, name="Worker 1")
+        mock_w2 = MagicMock(status=WorkerStatus.ACTIVE, name="Worker 2")
+        mock_get_worker.side_effect = lambda wid: mock_w1 if wid == w1_id else mock_w2
+
+        # Return existing record when checking worker 2
+        mock_find_existing.side_effect = lambda **kwargs: MagicMock() if kwargs.get("worker_id") == w2_id else None
 
         payload = ProductionItemCreate(
             departmentId=PydanticObjectId(),

@@ -1,5 +1,5 @@
-from typing import Optional, List
 from beanie import PydanticObjectId
+
 from app.models.payroll import Payroll
 from app.models.payroll_item import PayrollItem
 from app.schemas.index import PayrollStatus
@@ -7,23 +7,23 @@ from app.schemas.index import PayrollStatus
 
 class PayrollRepository:
 
-    async def get_payroll_by_year_month(self, year: int, month: int) -> Optional[Payroll]:
+    async def get_payroll_by_year_month(self, year: int, month: int) -> Payroll | None:
         return await Payroll.find_one(
             Payroll.payroll_year == year,
             Payroll.payroll_month == month,
         )
 
-    async def get_payroll_by_id(self, payroll_id: PydanticObjectId) -> Optional[Payroll]:
+    async def get_payroll_by_id(self, payroll_id: PydanticObjectId) -> Payroll | None:
         return await Payroll.get(payroll_id)
 
     async def get_payrolls(
         self,
-        year: Optional[int] = None,
-        month: Optional[int] = None,
-        status: Optional[PayrollStatus] = None,
+        year: int | None = None,
+        month: int | None = None,
+        status: PayrollStatus | None = None,
         skip: int = 0,
         limit: int = 20,
-    ) -> List[Payroll]:
+    ) -> list[Payroll]:
         conditions = []
         if year:
             conditions.append(Payroll.payroll_year == year)
@@ -37,9 +37,9 @@ class PayrollRepository:
 
     async def count_payrolls(
         self,
-        year: Optional[int] = None,
-        month: Optional[int] = None,
-        status: Optional[PayrollStatus] = None,
+        year: int | None = None,
+        month: int | None = None,
+        status: PayrollStatus | None = None,
     ) -> int:
         conditions = []
         if year:
@@ -58,12 +58,12 @@ class PayrollRepository:
     async def update_payroll(self, payroll: Payroll) -> Payroll:
         return await payroll.save()
 
-    async def get_payroll_items(self, payroll_id: PydanticObjectId) -> List[PayrollItem]:
+    async def get_payroll_items(self, payroll_id: PydanticObjectId) -> list[PayrollItem]:
         return await PayrollItem.find(PayrollItem.payroll_id == payroll_id).to_list()
 
     async def get_payroll_item_by_worker(
         self, payroll_id: PydanticObjectId, worker_id: PydanticObjectId
-    ) -> Optional[PayrollItem]:
+    ) -> PayrollItem | None:
         return await PayrollItem.find_one(
             PayrollItem.payroll_id == payroll_id,
             PayrollItem.worker_id == worker_id,
@@ -72,12 +72,11 @@ class PayrollRepository:
     async def save_payroll_item(self, item: PayrollItem) -> PayrollItem:
         return await item.save()
 
-    async def get_payroll_item_by_id(self, item_id: PydanticObjectId) -> Optional[PayrollItem]:
+    async def get_payroll_item_by_id(self, item_id: PydanticObjectId) -> PayrollItem | None:
         return await PayrollItem.get(item_id)
 
     async def delete_payroll_items_by_payroll(self, payroll_id: PydanticObjectId) -> None:
         await PayrollItem.find(PayrollItem.payroll_id == payroll_id).delete()
-
 
 
 payroll_repository = PayrollRepository()

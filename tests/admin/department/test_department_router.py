@@ -1,11 +1,12 @@
-import pytest
 from datetime import datetime, timezone
 from unittest.mock import patch
-from fastapi import status
 
-from app.schemas.v1.department import DepartmentResponse, DepartmentListResponse
-from app.schemas.index import Status
+from fastapi import status
+import pytest
+
 from app.core.security import get_current_admin_user
+from app.schemas.index import Status
+from app.schemas.v1.department import DepartmentListResponse, DepartmentResponse
 
 
 class TestDepartmentRouterIntegration:
@@ -33,7 +34,9 @@ class TestDepartmentRouterIntegration:
         response = await client.post("/api/admin/departments", json=valid_department_payload)
 
         assert response.status_code == status.HTTP_201_CREATED
-        data = response.json()
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
         assert data["name"] == "Engineering"
         app.dependency_overrides.clear()
 
@@ -67,7 +70,9 @@ class TestDepartmentRouterIntegration:
         response = await client.get("/api/admin/departments?page=1&limit=20")
 
         assert response.status_code == status.HTTP_200_OK
-        data = response.json()
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
         assert data["total"] == 1
         assert len(data["items"]) == 1
         app.dependency_overrides.clear()
@@ -85,5 +90,7 @@ class TestDepartmentRouterIntegration:
         response = await client.delete(f"/api/admin/departments/{mock_object_id}")
 
         assert response.status_code == status.HTTP_200_OK
-        assert "deleted successfully" in response.json()["message"]
+        res_json = response.json()
+        assert res_json["success"] is True
+        assert "deleted successfully" in res_json["data"]["message"]
         app.dependency_overrides.clear()

@@ -1,15 +1,12 @@
-from typing import List, Optional
-
 from beanie import PydanticObjectId
-from pydantic import Field, ConfigDict
+from pydantic import ConfigDict, Field
 from pymongo import IndexModel
 
 from app.models.base import Base
-from app.schemas.index import UserRole, Status
+from app.schemas.index import Status, UserRole
 
 
 class User(Base):
-
     name: str = Field(..., min_length=2, max_length=100)
     email: str = Field(
         ...,
@@ -26,7 +23,7 @@ class User(Base):
     status: Status = Field(
         default=Status.ACTIVE,
     )
-    department_ids: Optional[List[PydanticObjectId]] = Field(
+    department_ids: list[PydanticObjectId] | None = Field(
         default_factory=list,
         alias="departmentIds",
     )

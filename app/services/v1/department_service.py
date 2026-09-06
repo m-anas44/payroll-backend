@@ -1,23 +1,22 @@
 from datetime import datetime, timezone
-from typing import Optional
+
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
 from app.models.department import Department
 from app.repository.v1.department_repository import department_repository
+from app.schemas.index import Status
 from app.schemas.v1.department import (
     DepartmentCreateRequest,
-    DepartmentUpdateRequest,
-    DepartmentResponse,
     DepartmentListResponse,
+    DepartmentResponse,
+    DepartmentUpdateRequest,
 )
-from app.schemas.index import Status
 
 
 class DepartmentService:
 
     async def create_department(self, payload: DepartmentCreateRequest) -> DepartmentResponse:
-        # Check duplicate name
         existing_name = await department_repository.get_department_by_name(payload.name)
         if existing_name:
             raise HTTPException(
@@ -25,7 +24,6 @@ class DepartmentService:
                 detail=f"Department with name '{payload.name}' already exists.",
             )
 
-        # Check duplicate code if code is provided
         if payload.code:
             existing_code = await department_repository.get_department_by_code(payload.code)
             if existing_code:
@@ -46,8 +44,8 @@ class DepartmentService:
 
     async def get_departments(
         self,
-        status_filter: Optional[Status] = None,
-        search: Optional[str] = None,
+        status_filter: Status | None = None,
+        search: str | None = None,
         page: int = 1,
         limit: int = 20,
     ) -> DepartmentListResponse:
@@ -84,7 +82,6 @@ class DepartmentService:
     ) -> DepartmentResponse:
         dept = await self._get_department_model(department_id)
 
-        # Validate duplicate name
         if payload.name and payload.name != dept.name:
             existing_name = await department_repository.get_department_by_name(payload.name)
             if existing_name:
@@ -94,7 +91,6 @@ class DepartmentService:
                 )
             dept.name = payload.name
 
-        # Validate duplicate code
         if payload.code is not None and payload.code != dept.code:
             if payload.code.strip():
                 existing_code = await department_repository.get_department_by_code(payload.code)
@@ -118,7 +114,7 @@ class DepartmentService:
 
         return self._to_response(updated_dept)
 
-    async def delete_department(self, department_id: str) -> dict:
+    async def delete_department(self, department_id: str) -> dict[str, str]:
         dept = await self._get_department_model(department_id)
         await department_repository.delete_department(dept)
         return {"message": f"Department '{dept.name}' deleted successfully."}

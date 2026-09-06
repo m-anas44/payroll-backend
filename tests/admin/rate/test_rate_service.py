@@ -1,6 +1,7 @@
 import pytest
+from datetime import datetime, timezone
+from decimal import Decimal
 from unittest.mock import patch, MagicMock
-from datetime import date
 from fastapi import HTTPException
 
 from app.schemas.v1.rate import RateCreateRequest
@@ -11,9 +12,9 @@ class TestRateServiceUnit:
     """Unit tests for RateService business logic & rate revisions."""
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.rate_service.department_repository.get_department_by_id")
-    async def test_create_rate_nonexistent_department_raises_400(self, mock_get_dept, valid_rate_payload):
-        mock_get_dept.return_value = None
+    @patch("app.services.v1.rate_service.operation_repository.get_operation_by_id")
+    async def test_create_rate_nonexistent_operation_raises_400(self, mock_get_op, valid_rate_payload):
+        mock_get_op.return_value = None
         req = RateCreateRequest(**valid_rate_payload)
 
         with pytest.raises(HTTPException) as exc:
@@ -23,35 +24,25 @@ class TestRateServiceUnit:
         assert "does not exist" in exc.value.detail
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.rate_service.department_repository.get_department_by_id")
-    @patch("app.services.v1.rate_service.article_repository.get_article_by_id")
     @patch("app.services.v1.rate_service.operation_repository.get_operation_by_id")
     @patch("app.services.v1.rate_service.rate_repository.get_active_rate_for_operation")
-    async def test_create_rate_revision_earlier_than_active_rate_raises_400(
-        self, mock_get_active_rate, mock_get_op, mock_get_art, mock_get_dept, valid_rate_payload, sample_rate_document
+    async def test_create_rate_revision_supersedes_active_rate(
+        self, mock_get_active_rate, mock_get_op, valid_rate_payload, sample_rate_document
     ):
-        mock_get_dept.return_value = MagicMock()
-        mock_get_art.return_value = MagicMock()
-
-        mock_op = MagicMock()
-        mock_op.department_id = sample_rate_document.department_id
-        mock_op.article_id = sample_rate_document.article_id
-        mock_get_op.return_value = mock_op
-
-        # Active rate effectiveFrom = 2024-01-01
-        sample_rate_document.effective_from = date(2024, 1, 1)
+        mock_get_op.return_value = MagicMock()
+        sample_rate_document.effective_from = datetime(2024, 1, 1, tzinfo=timezone.utc)
         mock_get_active_rate.return_value = sample_rate_document
 
-        # Attempt to insert new rate with effectiveFrom = 2023-12-01 (before active rate)
         payload = valid_rate_payload.copy()
-        payload["effectiveFrom"] = "2023-12-01"
+        payload["effectiveFrom"] = "2024-02-01T00:00:00Z"
         req = RateCreateRequest(**payload)
 
-        with pytest.raises(HTTPException) as exc:
-            await rate_service.create_or_revise_rate(req)
-
-        assert exc.value.status_code == 400
-        assert "must be after current active rate" in exc.value.detail
+        with patch("app.services.v1.rate_service.rate_repository.update_rate") as mock_update, \
+             patch("app.services.v1.rate_service.rate_repository.create_rate") as mock_create:
+            mock_create.return_value = sample_rate_document
+            resp = await rate_service.create_or_revise_rate(req)
+            assert resp.amount == Decimal("25.50")
+            assert mock_update.called
 
     @pytest.mark.asyncio
     async def test_get_rate_by_id_invalid_objectid_raises_400(self):

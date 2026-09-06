@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List
+from decimal import Decimal
 
 from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,19 +14,19 @@ class ProductionWorkerEntry(BaseModel):
         ...,
         alias="workerId",
     )
-    quantity: float = Field(
+    quantity: Decimal = Field(
         ...,
-        gt=0,
+        gt=Decimal("0"),
     )
-    effective_rate: float = Field(
+    effective_rate: Decimal = Field(
         ...,
         alias="effectiveRate",
-        gt=0,
+        gt=Decimal("0"),
     )
-    earned_amount: float = Field(
+    earned_amount: Decimal = Field(
         ...,
         alias="earnedAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
     model_config = ConfigDict(
@@ -37,8 +37,7 @@ class ProductionWorkerEntry(BaseModel):
 
 
 class ProductionEntry(Base):
-
-    worker_id: Optional[PydanticObjectId] = Field(
+    worker_id: PydanticObjectId | None = Field(
         default=None,
         alias="workerId",
     )
@@ -63,9 +62,9 @@ class ProductionEntry(Base):
         alias="productionDate",
     )
 
-    quantity: Optional[float] = Field(
+    quantity: Decimal | None = Field(
         default=None,
-        gt=0,
+        gt=Decimal("0"),
     )
 
     rate_id: PydanticObjectId = Field(
@@ -73,29 +72,29 @@ class ProductionEntry(Base):
         alias="rateId",
     )
 
-    applied_rate: Optional[float] = Field(
+    applied_rate: Decimal | None = Field(
         default=None,
         alias="appliedRate",
-        gt=0,
+        gt=Decimal("0"),
     )
 
-    total_amount: float = Field(
+    total_amount: Decimal = Field(
         ...,
         alias="totalAmount",
-        ge=0,
+        ge=Decimal("0"),
     )
 
-    workers: Optional[List[ProductionWorkerEntry]] = Field(
+    workers: list[ProductionWorkerEntry] | None = Field(
         default=None,
         alias="workers",
     )
 
-    is_group_task: Optional[bool] = Field(
+    is_group_task: bool | None = Field(
         default=False,
         alias="isGroupTask",
     )
 
-    total_group_quantity: Optional[float] = Field(
+    total_group_quantity: Decimal | None = Field(
         default=None,
         alias="totalGroupQuantity",
     )
@@ -109,7 +108,7 @@ class ProductionEntry(Base):
         alias="enteredBy",
     )
 
-    notes: Optional[str] = Field(
+    notes: str | None = Field(
         default=None,
         max_length=500,
     )
@@ -166,4 +165,3 @@ class ProductionEntry(Base):
         validate_by_alias=True,
         arbitrary_types_allowed=True,
     )
-

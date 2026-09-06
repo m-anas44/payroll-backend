@@ -1,8 +1,7 @@
 from datetime import date
-from typing import Optional
 
 from beanie import PydanticObjectId
-from pydantic import Field, ConfigDict
+from pydantic import ConfigDict, Field
 from pymongo import IndexModel
 
 from app.models.base import Base
@@ -31,12 +30,12 @@ class Worker(Base):
         alias="dateOfJoining",
     )
 
-    date_of_birth: Optional[date] = Field(
+    date_of_birth: date | None = Field(
         default=None,
         alias="dateOfBirth",
     )
 
-    father_husband_name: Optional[str] = Field(
+    father_husband_name: str | None = Field(
         default=None,
         alias="fatherHusbandName",
         max_length=150,
@@ -47,22 +46,22 @@ class Worker(Base):
         alias="departmentId",
     )
 
-    skill: Optional[str] = Field(
+    skill: str | None = Field(
         default=None,
         max_length=150,
     )
 
-    contact_number: Optional[str] = Field(
+    contact_number: str | None = Field(
         default=None,
         alias="contactNumber",
         max_length=30,
     )
 
-    gender: Optional[Gender] = Field(
+    gender: Gender | None = Field(
         default=None,
     )
 
-    address: Optional[str] = Field(
+    address: str | None = Field(
         default=None,
         max_length=500,
     )

@@ -1,8 +1,9 @@
 from datetime import date, datetime
-from typing import Optional, List
-from beanie import PydanticObjectId
-from pydantic import BaseModel, Field, ConfigDict
 
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
+
+from app.schemas.base import CamelModel
 from app.schemas.index import (
     Gender,
     PoliceVerificationStatus,
@@ -10,58 +11,54 @@ from app.schemas.index import (
 )
 
 
-class WorkerCreateRequest(BaseModel):
+class WorkerCreateRequest(CamelModel):
     name: str = Field(..., min_length=2, max_length=150)
     cnic: str = Field(..., min_length=5, max_length=30)
     date_of_joining: date = Field(..., alias="dateOfJoining")
-    date_of_birth: Optional[date] = Field(default=None, alias="dateOfBirth")
-    father_husband_name: Optional[str] = Field(default=None, alias="fatherHusbandName", max_length=150)
+    date_of_birth: date | None = Field(default=None, alias="dateOfBirth")
+    father_husband_name: str | None = Field(default=None, alias="fatherHusbandName", max_length=150)
     department_id: PydanticObjectId = Field(..., alias="departmentId")
-    skill: Optional[str] = Field(default=None, max_length=150)
-    contact_number: Optional[str] = Field(default=None, alias="contactNumber", max_length=30)
-    gender: Optional[Gender] = Field(default=None)
-    address: Optional[str] = Field(default=None, max_length=500)
-    police_verification: Optional[PoliceVerificationStatus] = Field(
+    skill: str | None = Field(default=None, max_length=150)
+    contact_number: str | None = Field(default=None, alias="contactNumber", max_length=30)
+    gender: Gender | None = Field(default=None)
+    address: str | None = Field(default=None, max_length=500)
+    police_verification: PoliceVerificationStatus | None = Field(
         default=PoliceVerificationStatus.NO,
         alias="policeVerification",
     )
-    status: Optional[WorkerStatus] = Field(
+    status: WorkerStatus | None = Field(
         default=WorkerStatus.ACTIVE,
     )
 
-    model_config = ConfigDict(populate_by_name=True)
+
+class WorkerUpdateRequest(CamelModel):
+    name: str | None = Field(default=None, min_length=2, max_length=150)
+    cnic: str | None = Field(default=None, min_length=5, max_length=30)
+    date_of_joining: date | None = Field(default=None, alias="dateOfJoining")
+    date_of_birth: date | None = Field(default=None, alias="dateOfBirth")
+    father_husband_name: str | None = Field(default=None, alias="fatherHusbandName", max_length=150)
+    department_id: PydanticObjectId | None = Field(default=None, alias="departmentId")
+    skill: str | None = Field(default=None, max_length=150)
+    contact_number: str | None = Field(default=None, alias="contactNumber", max_length=30)
+    gender: Gender | None = Field(default=None)
+    address: str | None = Field(default=None, max_length=500)
+    police_verification: PoliceVerificationStatus | None = Field(default=None, alias="policeVerification")
+    status: WorkerStatus | None = Field(default=None)
 
 
-class WorkerUpdateRequest(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=2, max_length=150)
-    cnic: Optional[str] = Field(default=None, min_length=5, max_length=30)
-    date_of_joining: Optional[date] = Field(default=None, alias="dateOfJoining")
-    date_of_birth: Optional[date] = Field(default=None, alias="dateOfBirth")
-    father_husband_name: Optional[str] = Field(default=None, alias="fatherHusbandName", max_length=150)
-    department_id: Optional[PydanticObjectId] = Field(default=None, alias="departmentId")
-    skill: Optional[str] = Field(default=None, max_length=150)
-    contact_number: Optional[str] = Field(default=None, alias="contactNumber", max_length=30)
-    gender: Optional[Gender] = Field(default=None)
-    address: Optional[str] = Field(default=None, max_length=500)
-    police_verification: Optional[PoliceVerificationStatus] = Field(default=None, alias="policeVerification")
-    status: Optional[WorkerStatus] = Field(default=None)
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class WorkerResponse(BaseModel):
+class WorkerResponse(CamelModel):
     id: str = Field(..., alias="_id")
     name: str
     cnic: str
     date_of_joining: date = Field(..., alias="dateOfJoining")
-    date_of_birth: Optional[date] = Field(default=None, alias="dateOfBirth")
-    father_husband_name: Optional[str] = Field(default=None, alias="fatherHusbandName")
+    date_of_birth: date | None = Field(default=None, alias="dateOfBirth")
+    father_husband_name: str | None = Field(default=None, alias="fatherHusbandName")
     department_id: str = Field(..., alias="departmentId")
-    department_name: Optional[str] = Field(default=None, alias="departmentName")
-    skill: Optional[str] = None
-    contact_number: Optional[str] = Field(default=None, alias="contactNumber")
-    gender: Optional[Gender] = None
-    address: Optional[str] = None
+    department_name: str | None = Field(default=None, alias="departmentName")
+    skill: str | None = None
+    contact_number: str | None = Field(default=None, alias="contactNumber")
+    gender: Gender | None = None
+    address: str | None = None
     police_verification: PoliceVerificationStatus = Field(..., alias="policeVerification")
     status: WorkerStatus
     created_at: datetime = Field(..., alias="createdAt")
@@ -74,8 +71,8 @@ class WorkerResponse(BaseModel):
     )
 
 
-class WorkerListResponse(BaseModel):
+class WorkerListResponse(CamelModel):
     total: int
     page: int
     limit: int
-    items: List[WorkerResponse]
+    items: list[WorkerResponse]

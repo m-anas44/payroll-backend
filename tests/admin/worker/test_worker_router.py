@@ -1,6 +1,6 @@
-# tests/admin/worker/test_worker_router.py
-import pytest
 from unittest.mock import patch
+import pytest
+
 from app.core.security import get_current_admin_user
 from app.schemas.v1.worker import WorkerListResponse
 
@@ -19,7 +19,9 @@ class TestCreateWorkerEndpointIntegration:
         response = await client.post("/api/admin/workers", json=valid_worker_payload)
 
         assert response.status_code == 201
-        data = response.json()
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
         assert data["name"] == "Muhammad Ali"
         assert data["cnic"] == "35202-1234567-1"
         app.dependency_overrides.clear()
@@ -44,7 +46,9 @@ class TestGetWorkersEndpointIntegration:
         response = await client.get("/api/admin/workers?status=active&search=Ali")
 
         assert response.status_code == 200
-        data = response.json()
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
         assert data["total"] == 1
         assert len(data["items"]) == 1
         assert data["items"][0]["name"] == "Muhammad Ali"
@@ -65,7 +69,9 @@ class TestGetWorkerByIdEndpointIntegration:
         response = await client.get("/api/admin/workers/60c72b2f9b1d8b2a3c8e4f88")
 
         assert response.status_code == 200
-        assert response.json()["_id"] == "60c72b2f9b1d8b2a3c8e4f88"
+        res_json = response.json()
+        assert res_json["success"] is True
+        assert res_json["data"]["_id"] == "60c72b2f9b1d8b2a3c8e4f88"
         app.dependency_overrides.clear()
 
 
@@ -86,6 +92,8 @@ class TestUpdateWorkerEndpointIntegration:
         )
 
         assert response.status_code == 200
+        res_json = response.json()
+        assert res_json["success"] is True
         app.dependency_overrides.clear()
 
 
@@ -103,5 +111,7 @@ class TestDeleteWorkerEndpointIntegration:
         response = await client.delete("/api/admin/workers/60c72b2f9b1d8b2a3c8e4f88")
 
         assert response.status_code == 200
-        assert "deleted successfully" in response.json()["message"]
+        res_json = response.json()
+        assert res_json["success"] is True
+        assert "deleted successfully" in res_json["data"]["message"]
         app.dependency_overrides.clear()

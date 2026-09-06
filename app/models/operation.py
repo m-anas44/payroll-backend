@@ -1,5 +1,3 @@
-from typing import Optional
-
 from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field
 from pymongo import IndexModel
@@ -15,7 +13,7 @@ class Operation(Base):
         max_length=150,
     )
 
-    code: Optional[str] = Field(
+    code: str | None = Field(
         default=None,
         max_length=50,
     )
@@ -34,15 +32,12 @@ class Operation(Base):
         keep_nulls = False
 
         indexes = [
-            # Code Uniqueness (sparse allows nulls before code generation)
             IndexModel(
                 [("code", 1)],
                 unique=True,
                 sparse=True,
             ),
-            # Single Field Query Indexes
             IndexModel([("department_id", 1)]),
-            # Prevent duplicate operation names within the SAME department
             IndexModel(
                 [("department_id", 1), ("name", 1)],
                 unique=True,
