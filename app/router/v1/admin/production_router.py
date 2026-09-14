@@ -1,10 +1,5 @@
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request, status
-
 from app.api.response import create_response
-from app.core.security import get_current_admin_user
-from app.models.user import User
+from app.core.security import CurrentAdminUser
 from app.schemas.response import BaseResponse
 from app.schemas.v1.production import (
     ProductionBatchCreateRequest,
@@ -15,10 +10,10 @@ from app.schemas.v1.production import (
     ProductionStatusUpdateRequest,
     ProductionUpdateRequest,
 )
-from app.services.v1.production_service import production_service
+from app.services.v1.admin.production_service import production_service
+from fastapi import APIRouter, Depends, Request, status
 
 router = APIRouter(prefix="/production")
-CurrentAdminUser = Annotated[User, Depends(get_current_admin_user)]
 
 
 @router.post(
@@ -32,8 +27,10 @@ async def submit_production_batch(
     payload: ProductionBatchCreateRequest,
     current_user: CurrentAdminUser,
 ) -> BaseResponse[ProductionBatchResponse]:
-    result = await production_service.create_batch_entries(payload, current_user)
-    return create_response(data=result, message="Batch production entries created successfully", request=request)
+    result, dynamic_message = await production_service.create_batch_entries(
+        payload, current_user
+    )
+    return create_response(data=result, message=dynamic_message, request=request)
 
 
 @router.get(
@@ -59,7 +56,11 @@ async def get_all_production_entries(
         page=filters.page,
         limit=filters.limit,
     )
-    return create_response(data=result, message="Production entries retrieved successfully", request=request)
+    return create_response(
+        data=result,
+        message="Production entries retrieved successfully",
+        request=request,
+    )
 
 
 @router.get(
@@ -74,7 +75,9 @@ async def get_production_entry_by_id(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[ProductionResponse]:
     result = await production_service.get_entry_by_id(entry_id)
-    return create_response(data=result, message="Production entry retrieved successfully", request=request)
+    return create_response(
+        data=result, message="Production entry retrieved successfully", request=request
+    )
 
 
 @router.put(
@@ -90,7 +93,9 @@ async def update_production_entry(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[ProductionResponse]:
     result = await production_service.update_entry(entry_id, payload)
-    return create_response(data=result, message="Production entry updated successfully", request=request)
+    return create_response(
+        data=result, message="Production entry updated successfully", request=request
+    )
 
 
 @router.patch(
@@ -105,7 +110,9 @@ async def update_production_status(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[dict[str, str]]:
     result = await production_service.update_bulk_status(payload)
-    return create_response(data=result, message="Production status updated successfully", request=request)
+    return create_response(
+        data=result, message="Production status updated successfully", request=request
+    )
 
 
 @router.delete(
@@ -120,4 +127,6 @@ async def delete_production_entry(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[dict[str, str]]:
     result = await production_service.delete_entry(entry_id)
-    return create_response(data=result, message="Production entry deleted successfully", request=request)
+    return create_response(
+        data=result, message="Production entry deleted successfully", request=request
+    )

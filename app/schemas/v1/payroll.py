@@ -1,11 +1,10 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from beanie import PydanticObjectId
-from pydantic import ConfigDict, Field
-
 from app.schemas.base import CamelModel
 from app.schemas.index import PayrollItemStatus, PayrollStatus
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field, model_validator
 
 
 class PayrollQueryParams(CamelModel):
@@ -48,6 +47,12 @@ class PayrollItemResponse(CamelModel):
     net_amount: Decimal = Field(default=Decimal("0.0"), alias="netAmount")
     status: PayrollItemStatus = Field(default=PayrollItemStatus.GENERATED)
 
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+        serialize_by_alias=True,
+    )
+
 
 class PayrollSummaryResponse(CamelModel):
     id: str = Field(..., alias="_id")
@@ -59,37 +64,53 @@ class PayrollSummaryResponse(CamelModel):
     status: PayrollStatus = Field(...)
     total_workers: int = Field(..., alias="totalWorkers")
     total_production_quantity: Decimal = Field(default=Decimal("0.0"), alias="totalProductionQuantity")
-    total_production_amount: Decimal = Field(..., alias="totalProduction")
-    total_gross_amount: Decimal = Field(..., alias="totalGrossAmount")
-    total_deduction_amount: Decimal = Field(..., alias="totalDeduction")
-    total_net_amount: Decimal = Field(..., alias="totalNetAmount")
+    total_production_amount: Decimal = Field(default=Decimal("0.0"), alias="totalProduction")
+    total_gross_amount: Decimal = Field(default=Decimal("0.0"), alias="totalGrossAmount")
+    total_deduction_amount: Decimal = Field(default=Decimal("0.0"), alias="totalDeduction")
+    total_net_amount: Decimal = Field(default=Decimal("0.0"), alias="totalNetAmount")
     generated_at: datetime | None = Field(default=None, alias="generatedAt")
     items: list[PayrollItemResponse] = Field(default_factory=list)
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+        serialize_by_alias=True,
+    )
 
 
 class MonthlyPayrollListResponse(CamelModel):
     total: int = Field(default=0)
     page: int = Field(default=1)
-    limit: int = Field(default=20)
+    limit: int = Field(default=10)
     items: list[PayrollSummaryResponse] = Field(default_factory=list)
 
 
 class PayrollAdjustmentRequest(CamelModel):
-    payroll_id: PydanticObjectId = Field(..., alias="payrollId")
-    worker_id: PydanticObjectId = Field(..., alias="workerId")
-    # Attendance (admin-editable)
-    working_days: Decimal | None = Field(default=None, alias="workingDays", ge=Decimal("0"))
-    sunday_days: Decimal | None = Field(default=None, alias="sundayDays", ge=Decimal("0"))
-    # Earnings adjustments (admin-editable)
-    other_earnings: Decimal | None = Field(default=None, alias="otherEarnings", ge=Decimal("0"))
-    allowance_amount: Decimal | None = Field(default=None, alias="allowanceAmount", ge=Decimal("0"))
+    item_id: PydanticObjectId | None = Field(default=None, alias="itemId")
+    payroll_id: PydanticObjectId | None = Field(default=None, alias="payrollId")
+    worker_id: PydanticObjectId | None = Field(default=None, alias="workerId")
+
+    # Attendance
+    working_days: Decimal | None = Field(default=None, alias="workingDays", ge=Decimal(0))
+    sunday_days: Decimal | None = Field(default=None, alias="sundayDays", ge=Decimal(0))
+
+    # Earnings
+    other_earnings: Decimal | None = Field(default=None, alias="otherEarnings", ge=Decimal(0))
+    allowance_amount: Decimal | None = Field(default=None, alias="allowanceAmount", ge=Decimal(0))
     minimum_wage_adjustment: Decimal | None = Field(
-        default=None, alias="minimumWageAdjustment", ge=Decimal("0")
+        default=None, alias="minimumWageAdjustment", ge=Decimal(0)
     )
-    # Deductions (admin-editable)
-    advance_amount: Decimal | None = Field(default=None, alias="advanceAmount", ge=Decimal("0"))
-    eobi_amount: Decimal | None = Field(default=None, alias="eobiAmount", ge=Decimal("0"))
-    other_deductions: Decimal | None = Field(default=None, alias="otherDeductions", ge=Decimal("0"))
+
+    # Deductions
+    advance_amount: Decimal | None = Field(default=None, alias="advanceAmount", ge=Decimal(0))
+    eobi_amount: Decimal | None = Field(default=None, alias="eobiAmount", ge=Decimal(0))
+    other_deductions: Decimal | None = Field(default=None, alias="otherDeductions", ge=Decimal(0))
+
+    @model_validator(mode="after")
+    def validate_target_item(self) -> "PayrollAdjustmentRequest":
+        if not self.item_id and not (self.payroll_id and self.worker_id):
+            raise ValueError("Either 'itemId' or both 'payrollId' and 'workerId' must be provided.")
+        return self
 
 
 class PayrollStatusUpdateRequest(CamelModel):

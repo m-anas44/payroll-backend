@@ -1,9 +1,8 @@
 from datetime import datetime
 
-from pydantic import ConfigDict, EmailStr, Field
-
 from app.schemas.base import CamelModel
 from app.schemas.index import Status, UserRole
+from pydantic import ConfigDict, EmailStr, Field
 
 
 class RegisterRequest(CamelModel):
@@ -35,7 +34,7 @@ class LoginRequest(CamelModel):
 
 
 class UserSummary(CamelModel):
-    id: str
+    id: str | None = None
     name: str
     email: EmailStr
     role: UserRole
@@ -54,3 +53,4 @@ class RefreshRequest(CamelModel):
 
 class RefreshResponse(CamelModel):
     access_token: str = Field(..., alias="accessToken")
+    refresh_token: str = Field(..., alias="refreshToken")

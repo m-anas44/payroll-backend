@@ -1,10 +1,5 @@
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Query, Request, status
-
 from app.api.response import create_response
-from app.core.security import get_current_admin_user
-from app.models.user import User
+from app.core.security import CurrentAdminUser
 from app.schemas.response import BaseResponse
 from app.schemas.v1.article import (
     ArticleCreateRequest,
@@ -12,10 +7,10 @@ from app.schemas.v1.article import (
     ArticleResponse,
     ArticleUpdateRequest,
 )
-from app.services.v1.article_service import article_service
+from app.services.v1.admin.article_service import article_service
+from fastapi import APIRouter, Query, Request, status
 
 router = APIRouter(prefix="/articles")
-CurrentAdminUser = Annotated[User, Depends(get_current_admin_user)]
 
 
 @router.post(

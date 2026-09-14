@@ -7,7 +7,7 @@ from app.schemas.index import UserRole
 class AuthRepository:
 
     async def get_user_by_email(self, email: str, role: UserRole) -> User | None:
-        return await User.find_one(User.email == email.lower(), User.role == role)
+        return await User.find_one(User.email == email.lower(), User.role == role.lower())
 
     async def get_user_by_id(self, user_id: PydanticObjectId) -> User | None:
         return await User.get(user_id)

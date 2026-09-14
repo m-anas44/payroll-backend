@@ -1,39 +1,13 @@
 from datetime import datetime
 from decimal import Decimal
-
-from beanie import PydanticObjectId
-from pydantic import BaseModel, ConfigDict, Field
-from pymongo import IndexModel
+from typing import ClassVar
 
 from app.models.base import Base
 from app.schemas.index import ProductionStatus
-
-
-class ProductionWorkerEntry(BaseModel):
-    worker_id: PydanticObjectId = Field(
-        ...,
-        alias="workerId",
-    )
-    quantity: Decimal = Field(
-        ...,
-        gt=Decimal("0"),
-    )
-    effective_rate: Decimal = Field(
-        ...,
-        alias="effectiveRate",
-        gt=Decimal("0"),
-    )
-    earned_amount: Decimal = Field(
-        ...,
-        alias="earnedAmount",
-        ge=Decimal("0"),
-    )
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-        serialize_by_alias=True,
-        arbitrary_types_allowed=True,
-    )
+from app.schemas.v1.production import BsonDecimal, ProductionWorkerEntry
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
+from pymongo import IndexModel
 
 
 class ProductionEntry(Base):
@@ -62,9 +36,9 @@ class ProductionEntry(Base):
         alias="productionDate",
     )
 
-    quantity: Decimal | None = Field(
+    quantity: BsonDecimal | None = Field(
         default=None,
-        gt=Decimal("0"),
+        gt=Decimal(0),
     )
 
     rate_id: PydanticObjectId = Field(
@@ -72,16 +46,16 @@ class ProductionEntry(Base):
         alias="rateId",
     )
 
-    applied_rate: Decimal | None = Field(
+    applied_rate: BsonDecimal | None = Field(
         default=None,
         alias="appliedRate",
-        gt=Decimal("0"),
+        gt=Decimal(0),
     )
 
-    total_amount: Decimal = Field(
+    total_amount: BsonDecimal = Field(
         ...,
         alias="totalAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
     workers: list[ProductionWorkerEntry] | None = Field(
@@ -94,7 +68,7 @@ class ProductionEntry(Base):
         alias="isGroupTask",
     )
 
-    total_group_quantity: Decimal | None = Field(
+    total_group_quantity: BsonDecimal | None = Field(
         default=None,
         alias="totalGroupQuantity",
     )
@@ -117,7 +91,7 @@ class ProductionEntry(Base):
         name = "production_entries"
         keep_nulls = False
 
-        indexes = [
+        indexes: ClassVar[list[IndexModel]] = [
             IndexModel(
                 [
                     ("workerId", 1),

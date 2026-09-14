@@ -1,8 +1,9 @@
-from beanie import PydanticObjectId
+from typing import Any
 
 from app.models.payroll import Payroll
 from app.models.payroll_item import PayrollItem
 from app.schemas.index import PayrollStatus
+from beanie import PydanticObjectId
 
 
 class PayrollRepository:
@@ -70,6 +71,8 @@ class PayrollRepository:
         )
 
     async def save_payroll_item(self, item: PayrollItem) -> PayrollItem:
+        if item.id is None:
+            return await item.insert()
         return await item.save()
 
     async def get_payroll_item_by_id(self, item_id: PydanticObjectId) -> PayrollItem | None:
@@ -77,6 +80,20 @@ class PayrollRepository:
 
     async def delete_payroll_items_by_payroll(self, payroll_id: PydanticObjectId) -> None:
         await PayrollItem.find(PayrollItem.payroll_id == payroll_id).delete()
+
+    async def increment_payroll_totals(
+        self,
+        payroll_id: PydanticObjectId,
+        gross_delta: Any,
+        deduction_delta: Any,
+        net_delta: Any,
+    ) -> None:
+        payroll = await self.get_payroll_by_id(payroll_id)
+        if payroll:
+            payroll.total_gross_amount = round(payroll.total_gross_amount + gross_delta, 2)
+            payroll.total_deduction = round(payroll.total_deduction + deduction_delta, 2)
+            payroll.total_net_amount = round(payroll.total_net_amount + net_delta, 2)
+            await self.update_payroll(payroll)
 
 
 payroll_repository = PayrollRepository()

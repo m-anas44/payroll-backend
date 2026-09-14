@@ -1,14 +1,13 @@
 from datetime import date, datetime
 
-from beanie import PydanticObjectId
-from pydantic import ConfigDict, Field
-
 from app.schemas.base import CamelModel
 from app.schemas.index import (
     Gender,
     PoliceVerificationStatus,
     WorkerStatus,
 )
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
 
 
 class WorkerCreateRequest(CamelModel):
@@ -76,3 +75,43 @@ class WorkerListResponse(CamelModel):
     page: int
     limit: int
     items: list[WorkerResponse]
+
+
+class WorkerBatchItem(CamelModel):
+    name: str = Field(..., min_length=2, max_length=150)
+    cnic: str = Field(..., min_length=5, max_length=30)
+    date_of_joining: date = Field(..., alias="dateOfJoining")
+    department_id: PydanticObjectId = Field(..., alias="departmentId")
+    date_of_birth: date | None = Field(default=None, alias="dateOfBirth")
+    father_husband_name: str | None = Field(default=None, alias="fatherHusbandName", max_length=150)
+    skill: str | None = Field(default=None, max_length=150)
+    contact_number: str | None = Field(default=None, alias="contactNumber", max_length=30)
+    gender: Gender | None = None
+    address: str | None = Field(default=None, max_length=500)
+    police_verification: PoliceVerificationStatus = Field(
+        default=PoliceVerificationStatus.NO,
+        alias="policeVerification",
+    )
+    status: WorkerStatus = Field(default=WorkerStatus.ACTIVE)
+
+
+class WorkerBatchCreateRequest(CamelModel):
+    workers: list[WorkerBatchItem] = Field(..., min_length=1)
+
+
+class SkippedWorkerRecord(CamelModel):
+    cnic: str
+    name: str
+    reason: str
+
+
+class WorkerBatchResponse(CamelModel):
+    total_submitted: int = Field(..., alias="totalSubmitted")
+    total_created: int = Field(..., alias="totalCreated")
+    total_skipped: int = Field(..., alias="totalSkipped")
+    skipped_records: list[SkippedWorkerRecord] = Field(default_factory=list, alias="skippedRecords")
+
+class WorkerExportPdfResponse(CamelModel):
+    filename: str
+    content_type: str = Field(default="application/pdf", alias="contentType")
+    file_base64: str = Field(..., alias="fileBase64")

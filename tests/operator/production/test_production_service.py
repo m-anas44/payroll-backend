@@ -1,11 +1,11 @@
-import pytest
 from decimal import Decimal
-from unittest.mock import patch, MagicMock
-from fastapi import HTTPException
+from unittest.mock import MagicMock, patch
 
-from app.schemas.v1.production import ProductionCreateRequest
-from app.services.v1.production_service import production_service
+import pytest
 from app.schemas.index import UserRole, WorkerStatus
+from app.schemas.v1.production import ProductionCreateRequest
+from app.services.v1.admin.production_service import production_service
+from fastapi import HTTPException
 
 
 class TestProductionServiceUnit:
@@ -24,11 +24,11 @@ class TestProductionServiceUnit:
         assert "not authorized" in exc.value.detail
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.production_service.rate_repository.get_effective_rate_on_date")
-    @patch("app.services.v1.production_service.operation_repository.get_operation_by_id")
-    @patch("app.services.v1.production_service.article_repository.get_article_by_id")
-    @patch("app.services.v1.production_service.department_repository.get_department_by_id")
-    @patch("app.services.v1.production_service.worker_repository.get_worker_by_id")
+    @patch("app.services.v1.admin.production_service.rate_repository.get_effective_rate_on_date")
+    @patch("app.services.v1.admin.production_service.operation_repository.get_operation_by_id")
+    @patch("app.services.v1.admin.production_service.article_repository.get_article_by_id")
+    @patch("app.services.v1.admin.production_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.production_service.worker_repository.get_worker_by_id")
     async def test_create_entry_inactive_worker_raises_400(
         self,
         mock_get_worker,

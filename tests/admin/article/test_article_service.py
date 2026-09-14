@@ -1,16 +1,16 @@
-import pytest
 from unittest.mock import patch
-from fastapi import HTTPException
 
+import pytest
 from app.schemas.v1.article import ArticleCreateRequest
-from app.services.v1.article_service import article_service
+from app.services.v1.admin.article_service import article_service
+from fastapi import HTTPException
 
 
 class TestArticleServiceUnit:
     """Unit tests for ArticleService business logic."""
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.article_service.article_repository.get_article_by_number")
+    @patch("app.services.v1.admin.article_service.article_repository.get_article_by_number")
     async def test_create_article_duplicate_number_raises_400(self, mock_get_number, valid_article_payload, sample_article_document):
         mock_get_number.return_value = sample_article_document
         req = ArticleCreateRequest(**valid_article_payload)
@@ -30,7 +30,7 @@ class TestArticleServiceUnit:
         assert "Invalid article ID format" in exc.value.detail
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.article_service.article_repository.get_article_by_id")
+    @patch("app.services.v1.admin.article_service.article_repository.get_article_by_id")
     async def test_get_article_by_id_not_found_raises_404(self, mock_get_by_id):
         mock_get_by_id.return_value = None
 

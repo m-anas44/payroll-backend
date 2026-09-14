@@ -1,24 +1,24 @@
-import pytest
 from datetime import datetime, timezone
 from decimal import Decimal
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
+import pytest
+from app.schemas.index import WorkerStatus
+from app.schemas.v1.production import ProductionItemCreate, ProductionWorkerInput
+from app.services.v1.admin.production_service import production_service
 from beanie import PydanticObjectId
 from fastapi import HTTPException
-
-from app.schemas.v1.production import ProductionItemCreate, ProductionWorkerInput
-from app.schemas.index import WorkerStatus
-from app.services.v1.production_service import production_service
 
 
 class TestDuplicateProductionHandling:
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.production_service.rate_repository.get_effective_rate_on_date")
-    @patch("app.services.v1.production_service.operation_repository.get_operation_by_id")
-    @patch("app.services.v1.production_service.article_repository.get_article_by_id")
-    @patch("app.services.v1.production_service.department_repository.get_department_by_id")
-    @patch("app.services.v1.production_service.production_repository.find_existing_entry")
-    @patch("app.services.v1.production_service.worker_repository.get_worker_by_id")
+    @patch("app.services.v1.admin.production_service.rate_repository.get_effective_rate_on_date")
+    @patch("app.services.v1.admin.production_service.operation_repository.get_operation_by_id")
+    @patch("app.services.v1.admin.production_service.article_repository.get_article_by_id")
+    @patch("app.services.v1.admin.production_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.production_service.production_repository.find_existing_entry")
+    @patch("app.services.v1.admin.production_service.worker_repository.get_worker_by_id")
     async def test_duplicate_single_worker_raises_400(
         self,
         mock_get_worker,
@@ -61,12 +61,12 @@ class TestDuplicateProductionHandling:
         assert "already exists for worker" in exc.value.detail
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.production_service.rate_repository.get_effective_rate_on_date")
-    @patch("app.services.v1.production_service.operation_repository.get_operation_by_id")
-    @patch("app.services.v1.production_service.article_repository.get_article_by_id")
-    @patch("app.services.v1.production_service.department_repository.get_department_by_id")
-    @patch("app.services.v1.production_service.production_repository.find_existing_entry")
-    @patch("app.services.v1.production_service.worker_repository.get_worker_by_id")
+    @patch("app.services.v1.admin.production_service.rate_repository.get_effective_rate_on_date")
+    @patch("app.services.v1.admin.production_service.operation_repository.get_operation_by_id")
+    @patch("app.services.v1.admin.production_service.article_repository.get_article_by_id")
+    @patch("app.services.v1.admin.production_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.production_service.production_repository.find_existing_entry")
+    @patch("app.services.v1.admin.production_service.worker_repository.get_worker_by_id")
     async def test_duplicate_group_worker_raises_400(
         self,
         mock_get_worker,

@@ -1,12 +1,10 @@
+import calendar
+from datetime import datetime, timezone
 from typing import Annotated, Any
 
-from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
-
 from app.api.response import create_response
-from app.core.security import get_current_admin_user
-from app.models.user import User
+from app.core.security import CurrentAdminUser
+from app.repository.v1.department_repository import department_repository
 from app.repository.v1.payroll_repository import payroll_repository
 from app.repository.v1.worker_repository import worker_repository
 from app.schemas.index import PayrollStatus
@@ -19,11 +17,14 @@ from app.schemas.v1.payroll import (
     PayrollStatusUpdateRequest,
     PayrollSummaryResponse,
 )
-from app.services.v1.payroll_pdf_service import payroll_pdf_service
-from app.services.v1.payroll_service import payroll_service
+from app.services.v1.admin.payroll_pdf_service import payroll_pdf_service
+from app.services.v1.admin.payroll_service import payroll_service
+from app.services.v1.admin.settings_service import settings_service
+from beanie import PydanticObjectId
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 
 router = APIRouter(prefix="/payroll", tags=["Admin - Payroll"])
-CurrentAdminUser = Annotated[User, Depends(get_current_admin_user)]
 
 
 @router.get(
@@ -47,7 +48,9 @@ async def get_payrolls(
         limit=limit,
     )
     result = await payroll_service.get_monthly_payrolls(params)
-    return create_response(data=result, message="Payrolls retrieved successfully", request=request)
+    return create_response(
+        data=result, message="Payrolls retrieved successfully", request=request
+    )
 
 
 @router.get(
@@ -62,7 +65,9 @@ async def get_payroll_by_month(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[PayrollSummaryResponse]:
     result = await payroll_service.get_payroll_by_month(month_str=month)
-    return create_response(data=result, message="Payroll summary retrieved successfully", request=request)
+    return create_response(
+        data=result, message="Payroll summary retrieved successfully", request=request
+    )
 
 
 @router.post(
@@ -80,23 +85,37 @@ async def reconcile_payroll(
     year = int(parts[0])
     month_int = int(parts[1])
     payroll = await payroll_service.generate_monthly_payroll(year=year, month=month_int)
-    result = await payroll_service._to_payroll_summary_response(payroll, include_items=True)
-    return create_response(data=result, message="Payroll reconciled successfully", request=request)
+    result = await payroll_service._to_payroll_summary_response(
+        payroll, include_items=True
+    )
+    return create_response(
+        data=result, message="Payroll reconciled successfully", request=request
+    )
 
 
+@router.patch(
+    "/adjustments",
+    response_model=BaseResponse[PayrollItemResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Adjust worker allowances, deductions, and attendance",
+)
 @router.put(
     "/adjustments",
     response_model=BaseResponse[PayrollItemResponse],
     status_code=status.HTTP_200_OK,
-    summary="Update worker allowances, advance deductions, EOBI, or other deductions",
+    summary="Adjust worker allowances, deductions, and attendance",
 )
 async def update_payroll_adjustment(
     request: Request,
     payload: PayrollAdjustmentRequest,
     current_user: CurrentAdminUser,
 ) -> BaseResponse[PayrollItemResponse]:
-    result = await payroll_service.update_payroll_adjustment(payload)
-    return create_response(data=result, message="Payroll adjustment updated successfully", request=request)
+    result = await payroll_service.update_payroll_adjustment(
+        payload, updated_by=current_user.id
+    )
+    return create_response(
+        data=result, message="Payroll adjustment updated successfully", request=request
+    )
 
 
 @router.patch(
@@ -111,7 +130,9 @@ async def update_payroll_status(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[PayrollSummaryResponse]:
     result = await payroll_service.update_payroll_status(payload)
-    return create_response(data=result, message="Payroll status updated successfully", request=request)
+    return create_response(
+        data=result, message="Payroll status updated successfully", request=request
+    )
 
 
 @router.get(
@@ -125,8 +146,14 @@ async def get_payroll_item(
     item_id: str,
     current_user: CurrentAdminUser,
 ) -> BaseResponse[PayrollItemResponse]:
+    if not PydanticObjectId.is_valid(item_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid item ID format"
+        )
     result = await payroll_service.get_payroll_item(PydanticObjectId(item_id))
-    return create_response(data=result, message="Payroll item retrieved successfully", request=request)
+    return create_response(
+        data=result, message="Payroll item retrieved successfully", request=request
+    )
 
 
 @router.get(
@@ -145,7 +172,11 @@ async def get_labour_wise_report(
     month_int = int(parts[1])
     rows = await payroll_service.get_labour_wise_report(year=year, month=month_int)
     result = {"month": month, "year": year, "items": rows}
-    return create_response(data=result, message="Labour-wise report retrieved successfully", request=request)
+    return create_response(
+        data=result,
+        message="Labour-wise report retrieved successfully",
+        request=request,
+    )
 
 
 @router.get(
@@ -164,7 +195,11 @@ async def get_department_wise_report(
     month_int = int(parts[1])
     rows = await payroll_service.get_department_wise_report(year=year, month=month_int)
     result = {"month": month, "year": year, "items": rows}
-    return create_response(data=result, message="Department-wise report retrieved successfully", request=request)
+    return create_response(
+        data=result,
+        message="Department-wise report retrieved successfully",
+        request=request,
+    )
 
 
 @router.get(
@@ -176,23 +211,65 @@ async def get_payroll_pdf(
     payroll_item_id: str,
     current_user: CurrentAdminUser,
 ):
-    item = await payroll_repository.get_payroll_item_by_id(PydanticObjectId(payroll_item_id))
+    if not PydanticObjectId.is_valid(payroll_item_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid payroll item ID format",
+        )
+
+    item = await payroll_repository.get_payroll_item_by_id(
+        PydanticObjectId(payroll_item_id)
+    )
     if not item:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payroll item not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Payroll item not found"
+        )
+
+    payroll = await payroll_repository.get_payroll_by_id(item.payroll_id)
+    if not payroll:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Associated payroll record not found",
+        )
 
     worker = await worker_repository.get_worker_by_id(item.worker_id)
+    dept = await department_repository.get_department_by_id(item.department_id)
+
+    # Calculate actual production piece quantity logged for this month
+    _, last_day = calendar.monthrange(payroll.payroll_year, payroll.payroll_month)
+    start_dt = datetime(
+        payroll.payroll_year, payroll.payroll_month, 1, 0, 0, 0, tzinfo=timezone.utc
+    )
+    end_dt = datetime(
+        payroll.payroll_year,
+        payroll.payroll_month,
+        last_day,
+        23,
+        59,
+        59,
+        999999,
+        tzinfo=timezone.utc,
+    )
+
+    prod_qty = await payroll_service.get_worker_production_quantity(
+        worker_id=item.worker_id,
+        start_date=start_dt,
+        end_date=end_dt,
+    )
+
+    settings = await settings_service.get_system_settings()
 
     pdf_buffer = payroll_pdf_service.generate_worker_payroll_pdf(
         worker_name=worker.name if worker else "Unknown",
         worker_code=worker.cnic if worker else "W-000",
         cnic=worker.cnic if worker else "-",
-        department="-",
-        payroll_month=1,
-        payroll_year=2024,
+        department=dept.name if dept else "-",
+        payroll_month=payroll.payroll_month,
+        payroll_year=payroll.payroll_year,
         working_days=float(item.working_days),
         sunday_days=float(item.sunday_days),
         total_days=float(item.total_days),
-        production_quantity=float(item.production_amount),
+        production_quantity=float(prod_qty),
         production_amount=float(item.production_amount),
         other_earnings=float(item.other_earnings),
         allowance_amount=float(item.allowance_amount),
@@ -203,12 +280,20 @@ async def get_payroll_pdf(
         other_deductions=float(item.other_deductions),
         deduction_amount=float(item.deduction_amount),
         net_amount=float(item.net_amount),
+        company_name=settings.company_name,
+        currency_code=settings.currency_code,
+        currency_symbol=settings.currency_symbol,
+    )
+
+    worker_code = worker.cnic if (worker and worker.cnic) else "worker"
+    filename = (
+        f"payroll_{worker_code}_{payroll.payroll_year}_{payroll.payroll_month:02d}.pdf"
     )
 
     return StreamingResponse(
         iter([pdf_buffer.getvalue()]),
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=payroll_{worker.cnic if worker else 'unknown'}.pdf"}
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
 
@@ -226,17 +311,23 @@ async def get_labour_wise_report_pdf(
     month_int = int(parts[1])
 
     rows = await payroll_service.get_labour_wise_report(year=year, month=month_int)
+    settings = await settings_service.get_system_settings()
 
     pdf_buffer = payroll_pdf_service.generate_labour_wise_report_pdf(
         payroll_month=month_int,
         payroll_year=year,
         report_rows=rows,
+        company_name=settings.company_name,
+        currency_code=settings.currency_code,
+        currency_symbol=settings.currency_symbol,
     )
 
     return StreamingResponse(
         iter([pdf_buffer.getvalue()]),
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=labour_wise_report_{month}.pdf"}
+        headers={
+            "Content-Disposition": f"attachment; filename=labour_wise_report_{month}.pdf"
+        },
     )
 
 
@@ -254,15 +345,21 @@ async def get_department_wise_report_pdf(
     month_int = int(parts[1])
 
     rows = await payroll_service.get_department_wise_report(year=year, month=month_int)
+    settings = await settings_service.get_system_settings()
 
     pdf_buffer = payroll_pdf_service.generate_department_wise_report_pdf(
         payroll_month=month_int,
         payroll_year=year,
         report_rows=rows,
+        company_name=settings.company_name,
+        currency_code=settings.currency_code,
+        currency_symbol=settings.currency_symbol,
     )
 
     return StreamingResponse(
         iter([pdf_buffer.getvalue()]),
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=department_wise_report_{month}.pdf"}
+        headers={
+            "Content-Disposition": f"attachment; filename=department_wise_report_{month}.pdf"
+        },
     )

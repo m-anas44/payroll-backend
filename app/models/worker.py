@@ -1,8 +1,5 @@
 from datetime import date
-
-from beanie import PydanticObjectId
-from pydantic import ConfigDict, Field
-from pymongo import IndexModel
+from typing import ClassVar
 
 from app.models.base import Base
 from app.schemas.index import (
@@ -10,6 +7,9 @@ from app.schemas.index import (
     PoliceVerificationStatus,
     WorkerStatus,
 )
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
+from pymongo import IndexModel
 
 
 class Worker(Base):
@@ -79,7 +79,7 @@ class Worker(Base):
         name = "workers"
         keep_nulls = False
 
-        indexes = [
+        indexes: ClassVar[list[IndexModel]] = [
             IndexModel(
                 [("cnic", 1)],
                 unique=True,

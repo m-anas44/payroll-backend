@@ -1,14 +1,12 @@
-# conftest.py
 import os
 from unittest.mock import MagicMock
 
 import pytest
+from app.models.user import User
+from app.schemas.index import Status, UserRole
 from beanie import Document, PydanticObjectId
 from beanie.odm.fields import ExpressionField
-from httpx import AsyncClient, ASGITransport
-
-from app.models.user import User
-from app.schemas.index import UserRole, Status
+from httpx import ASGITransport, AsyncClient
 
 os.environ.setdefault("DB_URI", "mongodb://localhost:27017")
 os.environ.setdefault("DEV_MONGODB_NAME", "test_db")
@@ -34,10 +32,10 @@ def mock_beanie_settings(monkeypatch):
     """Mocks Beanie Document settings and binds field descriptors without calling init_beanie()."""
     mock_settings = MagicMock()
     mock_settings.name = "test_collection"
+    mock_settings.use_cache = False
     mock_settings.get_collection.return_value = MagicMock()
     monkeypatch.setattr("beanie.Document.get_settings", classmethod(lambda cls: mock_settings))
 
-    # Recursively find all Document subclasses and bind field descriptors
     def get_all_subclasses(c):
         subclasses = set(c.__subclasses__())
         return subclasses.union(*(get_all_subclasses(s) for s in subclasses))

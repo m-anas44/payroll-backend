@@ -1,8 +1,5 @@
 from datetime import datetime, timezone
 
-from beanie import PydanticObjectId
-from fastapi import HTTPException, status
-
 from app.models.article import Article
 from app.repository.v1.article_repository import article_repository
 from app.schemas.index import Status
@@ -12,6 +9,8 @@ from app.schemas.v1.article import (
     ArticleResponse,
     ArticleUpdateRequest,
 )
+from beanie import PydanticObjectId
+from fastapi import HTTPException, status
 
 
 class ArticleService:

@@ -1,12 +1,13 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import ClassVar
 
+from app.core.utils import BsonDecimal
+from app.models.base import Base
+from app.schemas.index import PayrollStatus
 from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field
 from pymongo import IndexModel
-
-from app.models.base import Base
-from app.schemas.index import PayrollStatus
 
 
 class Payroll(Base):
@@ -43,28 +44,28 @@ class Payroll(Base):
         ge=0,
     )
 
-    total_production: Decimal = Field(
+    total_production: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="totalProduction",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    total_gross_amount: Decimal = Field(
+    total_gross_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="totalGrossAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    total_deduction: Decimal = Field(
+    total_deduction: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="totalDeduction",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    total_net_amount: Decimal = Field(
+    total_net_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="totalNetAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
     generated_by: PydanticObjectId = Field(
@@ -81,7 +82,7 @@ class Payroll(Base):
         name = "payrolls"
         keep_nulls = False
 
-        indexes = [
+        indexes: ClassVar[list[IndexModel]] = [
             IndexModel(
                 [
                     ("payrollYear", 1),

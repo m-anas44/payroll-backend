@@ -1,11 +1,12 @@
 from decimal import Decimal
+from typing import ClassVar
 
+from app.core.utils import BsonDecimal
+from app.models.base import Base
+from app.schemas.index import PayrollItemStatus
 from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field
 from pymongo import IndexModel
-
-from app.models.base import Base
-from app.schemas.index import PayrollItemStatus
 
 
 class PayrollItem(Base):
@@ -24,82 +25,82 @@ class PayrollItem(Base):
         alias="departmentId",
     )
 
-    working_days: Decimal = Field(
+    working_days: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="workingDays",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    sunday_days: Decimal = Field(
+    sunday_days: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="sundayDays",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    total_days: Decimal = Field(
+    total_days: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="totalDays",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    production_amount: Decimal = Field(
+    production_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="productionAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    other_earnings: Decimal = Field(
+    other_earnings: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="otherEarnings",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    allowance_amount: Decimal = Field(
+    allowance_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="allowanceAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    minimum_wage_adjustment: Decimal = Field(
+    minimum_wage_adjustment: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="minimumWageAdjustment",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    gross_amount: Decimal = Field(
+    gross_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="grossAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    deduction_amount: Decimal = Field(
+    deduction_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="deductionAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    advance_amount: Decimal = Field(
+    advance_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="advanceAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    eobi_amount: Decimal = Field(
+    eobi_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="eobiAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    other_deductions: Decimal = Field(
+    other_deductions: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="otherDeductions",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
-    net_amount: Decimal = Field(
+    net_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="netAmount",
-        ge=Decimal("0"),
+        ge=Decimal(0),
     )
 
     status: PayrollItemStatus = Field(
@@ -110,7 +111,7 @@ class PayrollItem(Base):
         name = "payroll_items"
         keep_nulls = False
 
-        indexes = [
+        indexes: ClassVar[list[IndexModel]] = [
             IndexModel(
                 [
                     ("payrollId", 1),

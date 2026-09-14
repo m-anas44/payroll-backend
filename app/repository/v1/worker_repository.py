@@ -39,6 +39,21 @@ class WorkerRepository:
         )
         return await query.skip(skip).limit(limit).sort("-createdAt").to_list()
 
+    async def get_all_workers_filtered(
+        self,
+        status: WorkerStatus | None = None,
+        department_id: PydanticObjectId | None = None,
+        police_verification: PoliceVerificationStatus | None = None,
+        search: str | None = None,
+    ) -> list[Worker]:
+        query = self._build_filter_query(
+            status=status,
+            department_id=department_id,
+            police_verification=police_verification,
+            search=search,
+        )
+        return await query.sort("-createdAt").to_list()
+
     async def count_workers(
         self,
         status: WorkerStatus | None = None,

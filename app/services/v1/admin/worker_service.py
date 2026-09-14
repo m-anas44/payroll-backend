@@ -1,19 +1,25 @@
+import io
 from datetime import datetime, timezone
+from typing import Any
 
-from beanie import PydanticObjectId
-from fastapi import HTTPException, status
-
+import pandas as pd
 from app.models.department import Department
 from app.models.worker import Worker
 from app.repository.v1.department_repository import department_repository
 from app.repository.v1.worker_repository import worker_repository
 from app.schemas.index import PoliceVerificationStatus, WorkerStatus
 from app.schemas.v1.worker import (
+    SkippedWorkerRecord,
+    WorkerBatchCreateRequest,
+    WorkerBatchResponse,
     WorkerCreateRequest,
     WorkerListResponse,
     WorkerResponse,
     WorkerUpdateRequest,
 )
+from beanie import PydanticObjectId
+from beanie.operators import In
+from fastapi import HTTPException, UploadFile, status
 
 
 class WorkerService:
@@ -85,6 +91,172 @@ class WorkerService:
 
         saved = await worker_repository.create_worker(worker)
         return self._to_response(saved)
+
+    async def create_workers_batch(
+        self, payload: WorkerBatchCreateRequest
+    ) -> WorkerBatchResponse:
+        batch_cnics = [item.cnic for item in payload.workers]
+
+        # 1. Single database query to check existing duplicates
+        existing_workers = await Worker.find(In(Worker.cnic, batch_cnics)).to_list()
+        existing_cnics = {w.cnic for w in existing_workers}
+
+        to_insert: list[Worker] = []
+        skipped: list[SkippedWorkerRecord] = []
+        seen_in_batch: set[str] = set()
+
+        for item in payload.workers:
+            # Check DB duplicates
+            if item.cnic in existing_cnics:
+                skipped.append(
+                    SkippedWorkerRecord(
+                        cnic=item.cnic,
+                        name=item.name,
+                        reason="CNIC already registered in system.",
+                    )
+                )
+                continue
+
+            # Check intra-payload duplicates
+            if item.cnic in seen_in_batch:
+                skipped.append(
+                    SkippedWorkerRecord(
+                        cnic=item.cnic,
+                        name=item.name,
+                        reason="Duplicate CNIC within import file.",
+                    )
+                )
+                continue
+
+            seen_in_batch.add(item.cnic)
+
+            worker_doc = Worker(
+                name=item.name,
+                cnic=item.cnic,
+                date_of_joining=item.date_of_joining,
+                department_id=item.department_id,
+                date_of_birth=item.date_of_birth,
+                father_husband_name=item.father_husband_name,
+                skill=item.skill,
+                contact_number=item.contact_number,
+                gender=item.gender,
+                address=item.address,
+                police_verification=item.police_verification,
+                status=item.status,
+            )
+            to_insert.append(worker_doc)
+
+        # 2. Bulk insert verified documents
+        if to_insert:
+            await Worker.insert_many(to_insert)
+
+        return WorkerBatchResponse(
+            totalSubmitted=len(payload.workers),
+            totalCreated=len(to_insert),
+            totalSkipped=len(skipped),
+            skippedRecords=skipped,
+        )
+
+    async def bulk_upload_workers(self, file: UploadFile) -> dict[str, Any]:
+        # 1. Validate file extension
+        if not file.filename.endswith(('.xlsx', '.xls')):
+            raise HTTPException(status_code=400, detail="Only Excel files (.xlsx, .xls) are allowed.")
+
+        # 2. Read Excel into Pandas DataFrame
+        try:
+            contents = await file.read()
+            df = pd.read_excel(io.BytesIO(contents), dtype=str) # Read everything as strings
+        except Exception:
+            raise HTTPException(status_code=400, detail="Unable to parse the Excel file. It may be corrupted.")
+
+        # Strip whitespace and handle NaNs
+        df = df.fillna("")
+        df = df.map(lambda x: x.strip() if isinstance(x, str) else x)
+
+        expected_columns = {"Name", "CNIC", "Department"}
+        if not expected_columns.issubset(df.columns):
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Missing required columns. Expected: {', '.join(expected_columns)}"
+            )
+
+        # 3. Bulk Pre-fetch to avoid N+1 queries
+        all_departments = await department_repository.get_all_departments()
+        # Map lowercased department names to their ObjectIds for fuzzy matching
+        dept_map = {d.name.lower(): d.id for d in all_departments}
+
+        # Fetch all existing CNICs
+        existing_workers = await worker_repository.get_all_workers()
+        existing_cnics = {w.cnic for w in existing_workers if w.cnic}
+
+        # 4. In-Memory Validation Loop
+        errors: list[dict[str, Any]] = []
+        valid_workers: list[Worker] = []
+        seen_cnics_in_file = set()
+
+        # iterrows() index starts at 0, Excel data rows usually start at row 2 (after headers)
+        for index, row in df.iterrows():
+            row_num = index + 2  
+            name = row.get("Name", "")
+            cnic = row.get("CNIC", "")
+            dept_name = row.get("Department", "")
+
+            # Required fields
+            if not name:
+                errors.append({"row": row_num, "error": "Name is missing."})
+                continue
+            if not cnic:
+                errors.append({"row": row_num, "error": "CNIC is missing."})
+                continue
+            if not dept_name:
+                errors.append({"row": row_num, "error": "Department is missing."})
+                continue
+
+            # CNIC validation (Basic length check example)
+            if len(cnic) < 13:
+                errors.append({"row": row_num, "error": f"Invalid CNIC format: {cnic}"})
+                continue
+
+            # Check Duplicates in DB
+            if cnic in existing_cnics:
+                errors.append({"row": row_num, "error": f"CNIC {cnic} already exists in the system."})
+                continue
+
+            # Check Duplicates in the Excel file itself
+            if cnic in seen_cnics_in_file:
+                errors.append({"row": row_num, "error": f"Duplicate CNIC {cnic} found within the Excel file."})
+                continue
+            seen_cnics_in_file.add(cnic)
+
+            # Department Mapping
+            dept_id = dept_map.get(dept_name.lower())
+            if not dept_id:
+                errors.append({"row": row_num, "error": f"Department '{dept_name}' does not exist in the system."})
+                continue
+
+            valid_workers.append(Worker(
+                name=name,
+                cnic=cnic,
+                department_id=dept_id,
+                status=WorkerStatus.ACTIVE
+            ))
+
+        # 5. Commit or Reject
+        if errors:
+            # Raise 400 and pass the structured errors back to the frontend
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"message": "Validation failed.", "errors": errors}
+            )
+
+        # If we reach here, 100% of the rows are perfectly valid
+        if valid_workers:
+            await Worker.insert_many(valid_workers)
+
+        return {
+            "message": f"Successfully imported {len(valid_workers)} workers.",
+            "imported_count": len(valid_workers)
+        }
 
     async def get_workers(
         self,

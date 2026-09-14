@@ -2,11 +2,38 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from beanie import PydanticObjectId
-from pydantic import ConfigDict, Field, model_validator
-
+from app.core.utils import BsonDecimal
 from app.schemas.base import CamelModel
 from app.schemas.index import ProductionStatus
+from beanie import PydanticObjectId
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ProductionWorkerEntry(BaseModel):
+    worker_id: PydanticObjectId = Field(
+        ...,
+        alias="workerId",
+    )
+    quantity: BsonDecimal = Field(
+        ...,
+        gt=Decimal(0),
+    )
+    effective_rate: BsonDecimal = Field(
+        ...,
+        alias="effectiveRate",
+        gt=Decimal(0),
+    )
+    earned_amount: BsonDecimal = Field(
+        ...,
+        alias="earnedAmount",
+        ge=Decimal(0),
+    )
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+        serialize_by_alias=True,
+        arbitrary_types_allowed=True,
+    )
 
 
 class ProductionQueryParams(CamelModel):
@@ -24,9 +51,9 @@ class ProductionQueryParams(CamelModel):
 
 class ProductionWorkerInput(CamelModel):
     worker_id: PydanticObjectId = Field(..., alias="workerId")
-    quantity: Decimal | None = Field(default=None, gt=Decimal("0"))
-    effective_rate: Decimal | None = Field(default=None, alias="effectiveRate", gt=Decimal("0"))
-    earned_amount: Decimal | None = Field(default=None, alias="earnedAmount", ge=Decimal("0"))
+    quantity: Decimal | None = Field(default=None, gt=Decimal(0))
+    effective_rate: Decimal | None = Field(default=None, alias="effectiveRate", gt=Decimal(0))
+    earned_amount: Decimal | None = Field(default=None, alias="earnedAmount", ge=Decimal(0))
 
 
 class ProductionCreateRequest(CamelModel):
@@ -36,7 +63,7 @@ class ProductionCreateRequest(CamelModel):
     article_id: PydanticObjectId = Field(..., alias="articleId")
     operation_id: PydanticObjectId = Field(..., alias="operationId")
     production_date: datetime = Field(..., alias="productionDate")
-    quantity: Decimal | None = Field(default=None, gt=Decimal("0"))
+    quantity: Decimal | None = Field(default=None, gt=Decimal(0))
     is_group_task: bool | None = Field(default=False, alias="isGroupTask")
     total_group_quantity: Decimal | None = Field(default=None, alias="totalGroupQuantity")
     split_mode: str | None = Field(default=None, alias="splitMode")  # "equal" | "custom"
@@ -48,7 +75,7 @@ class ProductionCreateRequest(CamelModel):
             raise ValueError("Either workerId or a non-empty workers array must be provided.")
         if self.workers is not None and len(self.workers) == 0:
             raise ValueError("workers array cannot be empty.")
-        if self.is_group_task and (self.total_group_quantity is None or self.total_group_quantity <= Decimal("0")):
+        if self.is_group_task and (self.total_group_quantity is None or self.total_group_quantity <= Decimal(0)):
             raise ValueError("totalGroupQuantity must be greater than 0 for group tasks.")
         return self
 
@@ -59,7 +86,7 @@ class ProductionItemCreate(CamelModel):
     department_id: PydanticObjectId = Field(..., alias="departmentId")
     article_id: PydanticObjectId = Field(..., alias="articleId")
     operation_id: PydanticObjectId = Field(..., alias="operationId")
-    quantity: Decimal | None = Field(default=None, gt=Decimal("0"))
+    quantity: Decimal | None = Field(default=None, gt=Decimal(0))
     is_group_task: bool | None = Field(default=False, alias="isGroupTask")
     total_group_quantity: Decimal | None = Field(default=None, alias="totalGroupQuantity")
     split_mode: str | None = Field(default=None, alias="splitMode")  # "equal" | "custom"
@@ -71,7 +98,7 @@ class ProductionItemCreate(CamelModel):
             raise ValueError("Either workerId or a non-empty workers array must be provided.")
         if self.workers is not None and len(self.workers) == 0:
             raise ValueError("workers array cannot be empty.")
-        if self.is_group_task and (self.total_group_quantity is None or self.total_group_quantity <= Decimal("0")):
+        if self.is_group_task and (self.total_group_quantity is None or self.total_group_quantity <= Decimal(0)):
             raise ValueError("totalGroupQuantity must be greater than 0 for group tasks.")
         return self
 
@@ -84,7 +111,7 @@ class ProductionBatchCreateRequest(CamelModel):
 class ProductionUpdateRequest(CamelModel):
     article_id: PydanticObjectId | None = Field(default=None, alias="articleId")
     operation_id: PydanticObjectId | None = Field(default=None, alias="operationId")
-    quantity: Decimal | None = Field(default=None, gt=Decimal("0"))
+    quantity: Decimal | None = Field(default=None, gt=Decimal(0))
     production_date: datetime | None = Field(default=None, alias="productionDate")
     notes: str | None = Field(default=None, max_length=500)
     status: ProductionStatus | None = Field(default=None)

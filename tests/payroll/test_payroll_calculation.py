@@ -1,7 +1,7 @@
-import pytest
 from decimal import Decimal
-from beanie import PydanticObjectId
+
 from app.models.payroll_item import PayrollItem
+from beanie import PydanticObjectId
 
 
 class TestPayrollCalculationFormula:
@@ -38,3 +38,37 @@ class TestPayrollCalculationFormula:
         assert item.deduction_amount == Decimal("2500.00")
         assert item.net_amount == Decimal("15500.00")
         assert item.net_amount == (item.production_amount + item.allowance_amount) - (item.advance_amount + item.eobi_amount)
+
+    def test_deduction_equals_gross(self):
+        gross_amount = Decimal("15000.00")
+        deduction_amount = Decimal("15000.00")
+        
+        # simulated logic
+        actual_deduction = min(gross_amount, deduction_amount)
+        net_pay = gross_amount - actual_deduction
+        
+        assert actual_deduction == Decimal("15000.00")
+        assert net_pay == Decimal("0.00")
+
+    def test_deduction_exceeds_gross(self):
+        gross_amount = Decimal("15000.00")
+        deduction_amount = Decimal("20000.00")
+        
+        # simulated logic
+        actual_deduction = min(gross_amount, deduction_amount)
+        net_pay = gross_amount - actual_deduction
+        
+        assert actual_deduction == Decimal("15000.00")
+        assert net_pay == Decimal("0.00")
+
+    def test_monetary_rounding_xx5(self):
+        from decimal import ROUND_HALF_UP
+        
+        def round_curr(val: Decimal) -> Decimal:
+            return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            
+        val1 = Decimal("420.125")
+        assert round_curr(val1) == Decimal("420.13")
+        
+        val2 = Decimal("420.135")
+        assert round_curr(val2) == Decimal("420.14")

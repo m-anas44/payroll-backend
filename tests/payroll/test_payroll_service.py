@@ -1,21 +1,20 @@
-import pytest
-from datetime import date, datetime, timezone
 from decimal import Decimal
-from unittest.mock import patch, MagicMock
-from beanie import PydanticObjectId
+from unittest.mock import MagicMock, patch
 
-from app.services.v1.payroll_service import payroll_service
-from app.models.payroll import Payroll
+import pytest
 from app.models.payroll_item import PayrollItem
+from app.schemas.index import PayrollStatus
 from app.schemas.v1.payroll import PayrollAdjustmentRequest
+from app.services.v1.admin.payroll_service import payroll_service
+from beanie import PydanticObjectId
 
 
 class TestPayrollServiceLogic:
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.payroll_service.payroll_repository.get_payroll_items")
-    @patch("app.services.v1.payroll_service.payroll_repository.get_payroll_by_year_month")
-    @patch("app.services.v1.payroll_service.production_repository.get_entries")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_items")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_year_month")
+    @patch("app.services.v1.admin.payroll_service.production_repository.get_entries")
     async def test_generate_monthly_payroll_aggregates_correctly(
         self,
         mock_get_entries,
@@ -47,9 +46,9 @@ class TestPayrollServiceLogic:
 
         mock_get_entries.return_value = [multi_entry]
 
-        with patch("app.services.v1.payroll_service.payroll_repository.create_payroll") as mock_create_p, \
-             patch("app.services.v1.payroll_service.payroll_repository.save_payroll_item") as mock_save_item, \
-             patch("app.services.v1.payroll_service.payroll_repository.update_payroll") as mock_update_p:
+        with patch("app.services.v1.admin.payroll_service.payroll_repository.create_payroll") as mock_create_p, \
+             patch("app.services.v1.admin.payroll_service.payroll_repository.save_payroll_item") as mock_save_item, \
+             patch("app.services.v1.admin.payroll_service.payroll_repository.update_payroll"):
 
             mock_p = MagicMock()
             mock_p.id = PydanticObjectId()
@@ -59,17 +58,17 @@ class TestPayrollServiceLogic:
 
             assert mock_save_item.call_count == 2
             assert payroll.total_workers == 2
-            assert payroll.total_production == Decimal("2500")
-            assert payroll.total_net_amount == Decimal("2500")
+            assert payroll.total_production == Decimal(2500)
+            assert payroll.total_net_amount == Decimal(2500)
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.payroll_service.department_repository.get_department_by_id")
-    @patch("app.services.v1.payroll_service.worker_repository.get_worker_by_id")
-    @patch("app.services.v1.payroll_service.payroll_repository.update_payroll")
-    @patch("app.services.v1.payroll_service.payroll_repository.get_payroll_items")
-    @patch("app.services.v1.payroll_service.payroll_repository.save_payroll_item")
-    @patch("app.services.v1.payroll_service.payroll_repository.get_payroll_item_by_worker")
-    @patch("app.services.v1.payroll_service.payroll_repository.get_payroll_by_id")
+    @patch("app.services.v1.admin.payroll_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.payroll_service.worker_repository.get_worker_by_id")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.update_payroll")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_items")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.save_payroll_item")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_item_by_worker")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_id")
     async def test_update_payroll_adjustment_applies_audited_formula(
         self,
         mock_get_p,
@@ -85,6 +84,7 @@ class TestPayrollServiceLogic:
 
         mock_p = MagicMock()
         mock_p.id = payroll_id
+        mock_p.status = PayrollStatus.DRAFT
         mock_get_p.return_value = mock_p
 
         mock_item = PayrollItem(
@@ -123,3 +123,60 @@ class TestPayrollServiceLogic:
         assert resp.gross_amount == Decimal("12000.0")
         assert resp.deduction_amount == Decimal("1800.0")
         assert resp.net_amount == Decimal("10200.0")
+
+    @pytest.mark.asyncio
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_items")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_year_month")
+    @patch("app.services.v1.admin.payroll_service.production_repository.get_entries")
+    async def test_generate_monthly_payroll_reconciles_existing_draft(
+        self,
+        mock_get_entries,
+        mock_get_payroll_by_year_month,
+        mock_get_payroll_items,
+    ):
+        existing_payroll = MagicMock()
+        existing_payroll.id = PydanticObjectId()
+        existing_payroll.status = PayrollStatus.DRAFT
+        mock_get_payroll_by_year_month.return_value = existing_payroll
+        mock_get_payroll_items.return_value = []
+
+        w_id = PydanticObjectId()
+        dept_id = PydanticObjectId()
+        mock_w_entry = MagicMock()
+        mock_w_entry.worker_id = w_id
+        mock_w_entry.quantity = Decimal("50.0")
+        mock_w_entry.earned_amount = Decimal("500.0")
+
+        entry = MagicMock()
+        entry.department_id = dept_id
+        entry.workers = [mock_w_entry]
+        entry.worker_id = None
+        mock_get_entries.return_value = [entry]
+
+        with patch("app.services.v1.admin.payroll_service.payroll_repository.save_payroll_item") as mock_save_item, \
+             patch("app.services.v1.admin.payroll_service.payroll_repository.update_payroll"):
+
+            payroll = await payroll_service.generate_monthly_payroll(year=2026, month=9)
+
+            assert payroll == existing_payroll
+            assert mock_save_item.call_count == 1
+            assert payroll.total_workers == 1
+            assert payroll.total_production == Decimal("500.00")
+
+    @pytest.mark.asyncio
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_year_month")
+    @patch("app.services.v1.admin.payroll_service.production_repository.get_entries")
+    async def test_generate_monthly_payroll_skips_when_finalized(
+        self,
+        mock_get_entries,
+        mock_get_payroll_by_year_month,
+    ):
+        locked_payroll = MagicMock()
+        locked_payroll.status = PayrollStatus.FINALIZED
+        mock_get_payroll_by_year_month.return_value = locked_payroll
+
+        payroll = await payroll_service.generate_monthly_payroll(year=2026, month=9)
+
+        assert payroll == locked_payroll
+        mock_get_entries.assert_not_called()
+

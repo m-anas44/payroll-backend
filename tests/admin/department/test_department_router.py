@@ -1,18 +1,17 @@
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from fastapi import status
 import pytest
-
 from app.core.security import get_current_admin_user
 from app.schemas.index import Status
 from app.schemas.v1.department import DepartmentListResponse, DepartmentResponse
+from fastapi import status
 
 
 class TestDepartmentRouterIntegration:
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.department_service.department_service.create_department")
+    @patch("app.services.v1.admin.department_service.department_service.create_department")
     async def test_create_department_route(
         self, mock_create, client, valid_department_payload, sample_admin_user, mock_object_id
     ):
@@ -41,7 +40,7 @@ class TestDepartmentRouterIntegration:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.department_service.department_service.get_departments")
+    @patch("app.services.v1.admin.department_service.department_service.get_departments")
     async def test_get_departments_route(
         self, mock_get_all, client, sample_admin_user, mock_object_id
     ):
@@ -78,7 +77,7 @@ class TestDepartmentRouterIntegration:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.department_service.department_service.delete_department")
+    @patch("app.services.v1.admin.department_service.department_service.delete_department")
     async def test_delete_department_route(
         self, mock_delete, client, sample_admin_user, mock_object_id
     ):

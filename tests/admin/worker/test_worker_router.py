@@ -26,6 +26,32 @@ class TestCreateWorkerEndpointIntegration:
         assert data["cnic"] == "35202-1234567-1"
         app.dependency_overrides.clear()
 
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.worker_router.worker_service.create_workers_batch")
+    async def test_create_workers_batch_route_success(
+        self, mock_service_batch, app, client, mock_admin_user, valid_worker_payload
+    ):
+        from app.schemas.v1.worker import WorkerBatchResponse
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_batch.return_value = WorkerBatchResponse(
+            totalSubmitted=1,
+            totalCreated=1,
+            totalSkipped=0,
+            skippedRecords=[],
+        )
+
+        batch_payload = {"workers": [valid_worker_payload]}
+        response = await client.post("/api/admin/workers/batch", json=batch_payload)
+
+        assert response.status_code == 201
+        res_json = response.json()
+        assert res_json["success"] is True
+        data = res_json["data"]
+        assert data["totalSubmitted"] == 1
+        assert data["totalCreated"] == 1
+        assert data["totalSkipped"] == 0
+        app.dependency_overrides.clear()
+
 
 class TestGetWorkersEndpointIntegration:
     """Integration tests for GET /api/admin/workers."""

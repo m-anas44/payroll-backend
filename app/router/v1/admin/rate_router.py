@@ -1,11 +1,7 @@
 from datetime import date
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.api.response import create_response
-from app.core.security import get_current_admin_user
-from app.models.user import User
+from app.core.security import CurrentAdminUser
 from app.schemas.index import RateStatus
 from app.schemas.response import BaseResponse
 from app.schemas.v1.rate import (
@@ -14,10 +10,10 @@ from app.schemas.v1.rate import (
     RateResponse,
     RateUpdateRequest,
 )
-from app.services.v1.rate_service import rate_service
+from app.services.v1.admin.rate_service import rate_service
+from fastapi import APIRouter, Query, Request, status
 
 router = APIRouter(prefix="/rates")
-CurrentAdminUser = Annotated[User, Depends(get_current_admin_user)]
 
 
 @router.post(

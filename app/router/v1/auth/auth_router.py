@@ -1,10 +1,5 @@
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request, status
-
 from app.api.response import create_response
-from app.core.security import get_current_user
-from app.models.user import User
+from app.core.security import CurrentUser
 from app.schemas.response import BaseResponse
 from app.schemas.v1.auth import (
     LoginRequest,
@@ -13,10 +8,10 @@ from app.schemas.v1.auth import (
     RefreshResponse,
     UserSummary,
 )
-from app.services.v1.auth_service import auth_service
+from app.services.v1.admin.auth_service import auth_service
+from fastapi import APIRouter, Request, status
 
 router = APIRouter()
-CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 @router.post(
