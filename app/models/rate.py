@@ -1,6 +1,5 @@
-from datetime import date
+from datetime import datetime
 from decimal import Decimal
-from typing import Optional
 
 from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field
@@ -11,16 +10,6 @@ from app.schemas.index import RateStatus
 
 
 class Rate(Base):
-    department_id: PydanticObjectId = Field(
-        ...,
-        alias="departmentId",
-    )
-
-    article_id: PydanticObjectId = Field(
-        ...,
-        alias="articleId",
-    )
-
     operation_id: PydanticObjectId = Field(
         ...,
         alias="operationId",
@@ -28,15 +17,15 @@ class Rate(Base):
 
     amount: Decimal = Field(
         ...,
-        gt=0,
+        gt=Decimal("0"),
     )
 
-    effective_from: date = Field(
+    effective_from: datetime = Field(
         ...,
         alias="effectiveFrom",
     )
 
-    effective_to: Optional[date] = Field(
+    effective_to: datetime | None = Field(
         default=None,
         alias="effectiveTo",
     )
@@ -47,10 +36,9 @@ class Rate(Base):
 
     class Settings:
         name = "rates"
-        keep_nulls = False
+        keep_nulls = True
 
         indexes = [
-
             IndexModel(
                 [
                     ("departmentId", 1),
@@ -60,23 +48,18 @@ class Rate(Base):
                     ("effectiveTo", 1),
                 ],
             ),
-
             IndexModel(
                 [("departmentId", 1)],
             ),
-
             IndexModel(
                 [("articleId", 1)],
             ),
-
             IndexModel(
                 [("operationId", 1)],
             ),
-
             IndexModel(
                 [("effectiveFrom", 1)],
             ),
-
             IndexModel(
                 [("effectiveTo", 1)],
             ),

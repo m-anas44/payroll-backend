@@ -1,31 +1,63 @@
-from fastapi import APIRouter, status
-
+from app.api.response import create_response
+from app.core.security import CurrentUser
+from app.schemas.response import BaseResponse
 from app.schemas.v1.auth import (
-    RegisterRequest,
-    RegisterResponse,
     LoginRequest,
     LoginResponse,
+    RefreshRequest,
+    RefreshResponse,
+    UserSummary,
 )
-from app.services.v1.auth_service import auth_service
+from app.services.v1.admin.auth_service import auth_service
+from fastapi import APIRouter, Request, status
 
 router = APIRouter()
 
 
 @router.post(
-    "/register",
-    response_model=RegisterResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Register a new user",
+    "/login",
+    response_model=BaseResponse[LoginResponse],
+    status_code=status.HTTP_200_OK,
+    summary="User login — returns access token and refresh token",
 )
-async def register(payload: RegisterRequest):
-    return await auth_service.register(payload)
+async def login(request: Request, payload: LoginRequest) -> BaseResponse[LoginResponse]:
+    result = await auth_service.login(payload)
+    return create_response(data=result, message="Login successful", request=request)
 
 
 @router.post(
-    "/login",
-    response_model=LoginResponse,
+    "/refresh",
+    response_model=BaseResponse[RefreshResponse],
     status_code=status.HTTP_200_OK,
-    summary="User login and JWT generation",
+    summary="Exchange a valid refresh token for a new access token",
 )
-async def login(payload: LoginRequest):
-    return await auth_service.login(payload)
+async def refresh_token(request: Request, payload: RefreshRequest) -> BaseResponse[RefreshResponse]:
+    result = await auth_service.refresh(payload.refresh_token)
+    return create_response(data=result, message="Token refreshed successfully", request=request)
+
+
+@router.post(
+    "/logout",
+    response_model=BaseResponse[dict[str, bool]],
+    status_code=status.HTTP_200_OK,
+    summary="Logout — client must clear cookies",
+)
+async def logout(request: Request) -> BaseResponse[dict[str, bool]]:
+    return create_response(data={"success": True}, message="Logout successful", request=request)
+
+
+@router.get(
+    "/me",
+    response_model=BaseResponse[UserSummary],
+    status_code=status.HTTP_200_OK,
+    summary="Get current authenticated user profile",
+)
+async def get_my_profile(request: Request, current_user: CurrentUser) -> BaseResponse[UserSummary]:
+    user_summary = UserSummary(
+        id=str(current_user.id),
+        name=current_user.name,
+        email=current_user.email,
+        role=current_user.role,
+        status=current_user.status,
+    )
+    return create_response(data=user_summary, message="Profile retrieved successfully", request=request)

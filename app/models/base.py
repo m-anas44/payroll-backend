@@ -1,6 +1,7 @@
-from beanie import Document, Save, Update, Insert, SaveChanges, Replace, before_event
-from pydantic import Field, ConfigDict
 from datetime import datetime, timezone
+
+from beanie import Document, Insert, Replace, Save, SaveChanges, Update, before_event
+from pydantic import ConfigDict, Field
 
 
 class Base(Document):

@@ -1,9 +1,5 @@
 from datetime import date
-from typing import Optional
-
-from beanie import PydanticObjectId
-from pydantic import Field, ConfigDict
-from pymongo import IndexModel
+from typing import ClassVar
 
 from app.models.base import Base
 from app.schemas.index import (
@@ -11,6 +7,9 @@ from app.schemas.index import (
     PoliceVerificationStatus,
     WorkerStatus,
 )
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
+from pymongo import IndexModel
 
 
 class Worker(Base):
@@ -31,12 +30,12 @@ class Worker(Base):
         alias="dateOfJoining",
     )
 
-    date_of_birth: Optional[date] = Field(
+    date_of_birth: date | None = Field(
         default=None,
         alias="dateOfBirth",
     )
 
-    father_husband_name: Optional[str] = Field(
+    father_husband_name: str | None = Field(
         default=None,
         alias="fatherHusbandName",
         max_length=150,
@@ -47,22 +46,22 @@ class Worker(Base):
         alias="departmentId",
     )
 
-    skill: Optional[str] = Field(
+    skill: str | None = Field(
         default=None,
         max_length=150,
     )
 
-    contact_number: Optional[str] = Field(
+    contact_number: str | None = Field(
         default=None,
         alias="contactNumber",
         max_length=30,
     )
 
-    gender: Optional[Gender] = Field(
+    gender: Gender | None = Field(
         default=None,
     )
 
-    address: Optional[str] = Field(
+    address: str | None = Field(
         default=None,
         max_length=500,
     )
@@ -80,7 +79,7 @@ class Worker(Base):
         name = "workers"
         keep_nulls = False
 
-        indexes = [
+        indexes: ClassVar[list[IndexModel]] = [
             IndexModel(
                 [("cnic", 1)],
                 unique=True,

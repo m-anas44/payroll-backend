@@ -1,30 +1,26 @@
-from typing import Optional
-
-from pydantic import Field, ConfigDict
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
 from pymongo import IndexModel
 
 from app.models.base import Base
 from app.schemas.index import Status
 
-from app.models.base import Base
-
 
 class Operation(Base):
-
     name: str = Field(
         ...,
         min_length=2,
         max_length=150,
     )
 
-    code: Optional[str] = Field(
+    code: str | None = Field(
         default=None,
         max_length=50,
     )
 
-    description: Optional[str] = Field(
-        default=None,
-        max_length=500,
+    department_id: PydanticObjectId = Field(
+        ...,
+        alias="departmentId",
     )
 
     status: Status = Field(
@@ -37,13 +33,14 @@ class Operation(Base):
 
         indexes = [
             IndexModel(
-                [("name", 1)],
-                unique=True,
-            ),
-            IndexModel(
                 [("code", 1)],
                 unique=True,
                 sparse=True,
+            ),
+            IndexModel([("department_id", 1)]),
+            IndexModel(
+                [("department_id", 1), ("name", 1)],
+                unique=True,
             ),
         ]
 

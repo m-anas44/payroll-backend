@@ -1,6 +1,4 @@
-from typing import Optional
-
-from pydantic import Field, ConfigDict
+from pydantic import ConfigDict, Field
 from pymongo import IndexModel
 
 from app.models.base import Base
@@ -8,19 +6,18 @@ from app.schemas.index import Status
 
 
 class Department(Base):
-
     name: str = Field(
         ...,
         min_length=2,
         max_length=100,
     )
 
-    code: Optional[str] = Field(
+    code: str | None = Field(
         default=None,
         max_length=30,
     )
 
-    description: Optional[str] = Field(
+    description: str | None = Field(
         default=None,
         max_length=500,
     )

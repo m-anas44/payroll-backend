@@ -1,6 +1,4 @@
-from typing import Optional, List
-
-from pydantic import Field, ConfigDict
+from pydantic import ConfigDict, Field
 from pymongo import IndexModel
 
 from app.models.base import Base
@@ -8,7 +6,6 @@ from app.schemas.index import Status
 
 
 class Article(Base):
-
     article_number: str = Field(
         ...,
         alias="articleNumber",
@@ -16,12 +13,12 @@ class Article(Base):
         max_length=100,
     )
 
-    name: Optional[str] = Field(
+    name: str | None = Field(
         default=None,
         max_length=150,
     )
 
-    description: Optional[str] = Field(
+    description: str | None = Field(
         default=None,
         max_length=500,
     )

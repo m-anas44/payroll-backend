@@ -1,0 +1,181 @@
+from datetime import datetime, timezone
+
+from beanie import PydanticObjectId
+from fastapi import HTTPException, status
+
+from app.core.utils import generate_code
+from app.models.operation import Operation
+from app.repository.v1.department_repository import department_repository
+from app.repository.v1.operation_repository import operation_repository
+from app.schemas.index import Status
+from app.schemas.v1.operation import (
+    OperationCreateRequest,
+    OperationListResponse,
+    OperationResponse,
+    OperationUpdateRequest,
+)
+
+
+class OperationService:
+
+    async def create_operation(self, payload: OperationCreateRequest) -> OperationResponse:
+        existing_name = await operation_repository.get_operation_by_name(payload.name)
+        if existing_name:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Operation with name '{payload.name}' already exists.",
+            )
+
+        op_code = generate_code(prefix="OP")
+        existing_code = await operation_repository.get_operation_by_code(op_code)
+        if existing_code:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Operation with code '{op_code}' already exists.",
+            )
+
+        department = await department_repository.get_department_by_id(payload.department_id)
+        if not department:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Department with ID '{payload.department_id}' does not exist.",
+            )
+
+        operation = Operation(
+            name=payload.name,
+            code=op_code,
+            department_id=payload.department_id,
+            status=payload.status or Status.ACTIVE,
+        )
+
+        saved = await operation_repository.create_operation(operation)
+        return self._to_response(saved)
+
+    async def get_operations(
+        self,
+        search: str | None = None,
+        page: int = 1,
+        limit: int = 20,
+    ) -> OperationListResponse:
+        page = max(1, page)
+        limit = max(1, min(100, limit))
+        skip = (page - 1) * limit
+
+        items = await operation_repository.get_operations(
+            search=search,
+            skip=skip,
+            limit=limit,
+        )
+        total = await operation_repository.count_operations(
+            search=search,
+        )
+        if not items:
+            return OperationListResponse(
+                total=total, page=page, limit=limit, items=[]
+            )
+
+        department_ids = list({item.department_id for item in items if item.department_id})
+
+        departments = await department_repository.get_departments_by_ids(department_ids)
+        department_map = {d.id: d.name for d in departments}
+
+        return OperationListResponse(
+            total=total,
+            page=page,
+            limit=limit,
+            items=[
+                self._to_response(
+                    item,
+                    department_name=department_map.get(item.department_id),
+                )
+                for item in items
+            ],
+        )
+
+    async def get_operation_by_id(self, operation_id: str) -> OperationResponse:
+        operation = await self._get_operation_model(operation_id)
+        return self._to_response(operation)
+
+    async def update_operation(
+        self,
+        operation_id: str,
+        payload: OperationUpdateRequest,
+    ) -> OperationResponse:
+        operation = await self._get_operation_model(operation_id)
+
+        if payload.name and payload.name != operation.name:
+            existing_name = await operation_repository.get_operation_by_name(payload.name)
+            if existing_name:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Operation with name '{payload.name}' already exists.",
+                )
+            operation.name = payload.name
+
+        if payload.code is not None and payload.code != operation.code:
+            if payload.code.strip():
+                existing_code = await operation_repository.get_operation_by_code(payload.code)
+                if existing_code and str(existing_code.id) != str(operation.id):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Operation with code '{payload.code}' already exists.",
+                    )
+                operation.code = payload.code
+            else:
+                operation.code = None
+
+        if payload.department_id and payload.department_id != operation.department_id:
+            department = await department_repository.get_department_by_id(payload.department_id)
+            if not department:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Department with ID '{payload.department_id}' does not exist.",
+                )
+            operation.department_id = payload.department_id
+
+        if payload.status is not None:
+            operation.status = payload.status
+
+        operation.updated_at = datetime.now(timezone.utc)
+        updated_operation = await operation_repository.update_operation(operation)
+
+        return self._to_response(updated_operation)
+
+    async def delete_operation(self, operation_id: str) -> dict[str, str]:
+        operation = await self._get_operation_model(operation_id)
+        await operation_repository.delete_operation(operation)
+        return {"message": f"Operation '{operation.name}' deleted successfully."}
+
+    async def _get_operation_model(self, operation_id: str) -> Operation:
+        if not PydanticObjectId.is_valid(operation_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid operation ID format.",
+            )
+
+        operation = await operation_repository.get_operation_by_id(PydanticObjectId(operation_id))
+        if not operation:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Operation not found.",
+            )
+        return operation
+
+    def _to_response(
+        self,
+        operation: Operation,
+        department_name: str | None = None,
+    ) -> OperationResponse:
+        return OperationResponse(
+            _id=str(operation.id),
+            name=operation.name,
+            code=operation.code,
+            departmentId=str(operation.department_id),
+            departmentName=str(department_name or ""),
+            status=operation.status,
+            createdAt=operation.created_at,
+            updatedAt=operation.updated_at,
+        )
+
+
+operation_service = OperationService()

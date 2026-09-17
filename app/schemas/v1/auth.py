@@ -1,23 +1,18 @@
-from typing import List, Optional
-from beanie import PydanticObjectId
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from datetime import datetime
 
-from app.schemas.index import UserRole, Status
+from app.schemas.base import CamelModel
+from app.schemas.index import Status, UserRole
+from pydantic import ConfigDict, EmailStr, Field
 
 
-class RegisterRequest(BaseModel):
+class RegisterRequest(CamelModel):
     name: str = Field(..., min_length=2, max_length=100)
     email: EmailStr = Field(...)
     password: str = Field(..., min_length=8, max_length=128)
-    role: Optional[UserRole] = Field(default=UserRole.OPERATOR)
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
+    role: UserRole | None = Field(default=UserRole.OPERATOR)
 
 
-class RegisterResponse(BaseModel):
+class RegisterResponse(CamelModel):
     id: str = Field(..., alias="_id")
     name: str
     email: EmailStr
@@ -32,24 +27,30 @@ class RegisterResponse(BaseModel):
     )
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(CamelModel):
     email: EmailStr
     role: UserRole
     password: str
 
 
-class UserSummary(BaseModel):
-    id: str
+class UserSummary(CamelModel):
+    id: str | None = None
     name: str
     email: EmailStr
     role: UserRole
     status: Status
 
 
-class LoginResponse(BaseModel):
+class LoginResponse(CamelModel):
     access_token: str = Field(..., alias="accessToken")
+    refresh_token: str = Field(..., alias="refreshToken")
     user: UserSummary
 
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
+
+class RefreshRequest(CamelModel):
+    refresh_token: str = Field(..., alias="refreshToken")
+
+
+class RefreshResponse(CamelModel):
+    access_token: str = Field(..., alias="accessToken")
+    refresh_token: str = Field(..., alias="refreshToken")

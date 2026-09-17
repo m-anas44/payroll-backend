@@ -1,19 +1,18 @@
-from datetime import date
+from datetime import datetime
 from decimal import Decimal
-from typing import Optional
+from typing import ClassVar
 
+from app.models.base import Base
+from app.schemas.index import ProductionStatus
+from app.schemas.v1.production import BsonDecimal, ProductionWorkerEntry
 from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field
 from pymongo import IndexModel
 
-from app.models.base import Base
-from app.schemas.index import ProductionStatus
-
 
 class ProductionEntry(Base):
-
-    worker_id: PydanticObjectId = Field(
-        ...,
+    worker_id: PydanticObjectId | None = Field(
+        default=None,
         alias="workerId",
     )
 
@@ -32,14 +31,14 @@ class ProductionEntry(Base):
         alias="operationId",
     )
 
-    production_date: date = Field(
+    production_date: datetime = Field(
         ...,
         alias="productionDate",
     )
 
-    quantity: Decimal = Field(
-        ...,
-        gt=0,
+    quantity: BsonDecimal | None = Field(
+        default=None,
+        gt=Decimal(0),
     )
 
     rate_id: PydanticObjectId = Field(
@@ -47,16 +46,31 @@ class ProductionEntry(Base):
         alias="rateId",
     )
 
-    applied_rate: Decimal = Field(
-        ...,
+    applied_rate: BsonDecimal | None = Field(
+        default=None,
         alias="appliedRate",
-        gt=0,
+        gt=Decimal(0),
     )
 
-    total_amount: Decimal = Field(
+    total_amount: BsonDecimal = Field(
         ...,
         alias="totalAmount",
-        ge=0,
+        ge=Decimal(0),
+    )
+
+    workers: list[ProductionWorkerEntry] | None = Field(
+        default=None,
+        alias="workers",
+    )
+
+    is_group_task: bool | None = Field(
+        default=False,
+        alias="isGroupTask",
+    )
+
+    total_group_quantity: BsonDecimal | None = Field(
+        default=None,
+        alias="totalGroupQuantity",
     )
 
     status: ProductionStatus = Field(
@@ -68,7 +82,7 @@ class ProductionEntry(Base):
         alias="enteredBy",
     )
 
-    notes: Optional[str] = Field(
+    notes: str | None = Field(
         default=None,
         max_length=500,
     )
@@ -77,10 +91,16 @@ class ProductionEntry(Base):
         name = "production_entries"
         keep_nulls = False
 
-        indexes = [
+        indexes: ClassVar[list[IndexModel]] = [
             IndexModel(
                 [
                     ("workerId", 1),
+                    ("productionDate", 1),
+                ],
+            ),
+            IndexModel(
+                [
+                    ("workers.workerId", 1),
                     ("productionDate", 1),
                 ],
             ),
