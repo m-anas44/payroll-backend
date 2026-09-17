@@ -1,9 +1,13 @@
 import secrets
+import string
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
 from bson.decimal128 import Decimal128
 from pydantic import BeforeValidator
+
+BASE62_ALPHABET = string.ascii_letters + string.digits
 
 
 def generate_code(prefix: str) -> str:
@@ -18,7 +22,22 @@ def convert_decimal128(v: Any) -> Any:
     return v
 
 
+def get_current_time():
+    return datetime.now(UTC)
+
+
+def generate_public_id(prefix: str, length: int = 21) -> str:
+    """
+    Generates a cryptographically secure, Stripe-style public ID.
+    Example: usr_8xKd9Fm2qP4vN6sL1cZ0y
+    """
+    # secrets.choice is natively secure and lightning fast
+    random_str = "".join(secrets.choice(BASE62_ALPHABET) for _ in range(length))
+    return f"{prefix}_{random_str}"
+
+
 BsonDecimal = Annotated[Decimal, BeforeValidator(convert_decimal128)]
+
 
 def _to_float(val: Any) -> float:
     """Safely converts Decimal, float, int, string, or None into a native float."""
