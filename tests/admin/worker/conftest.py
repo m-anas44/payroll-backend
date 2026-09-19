@@ -1,10 +1,12 @@
+from datetime import date
+
 import pytest
-from datetime import date, datetime, timezone
 from beanie import PydanticObjectId
 
+from app.core.utils import get_current_time
 from app.models.worker import Worker
+from app.schemas.index import Gender, PoliceVerificationStatus, WorkerStatus
 from app.schemas.v1.worker import WorkerResponse
-from app.schemas.index import WorkerStatus, PoliceVerificationStatus, Gender
 
 
 @pytest.fixture
@@ -27,8 +29,10 @@ def valid_worker_payload():
 
 @pytest.fixture
 def sample_worker_document():
+    now = get_current_time()
     return Worker(
         id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f88"),
+        worker_public_id="wor_test12345678901234567",
         name="Muhammad Ali",
         cnic="35202-1234567-1",
         date_of_joining=date(2024, 1, 15),
@@ -41,27 +45,28 @@ def sample_worker_document():
         address="Lahore, Pakistan",
         police_verification=PoliceVerificationStatus.NO,
         status=WorkerStatus.ACTIVE,
-        created_at=datetime.now(timezone.utc),
-        updated_at=datetime.now(timezone.utc),
+        created_at=now,
+        updated_at=now,
     )
 
 
 @pytest.fixture
 def sample_worker_response(sample_worker_document):
     return WorkerResponse(
-        _id=str(sample_worker_document.id),
+        worker_public_id=sample_worker_document.worker_public_id,
         name=sample_worker_document.name,
         cnic=sample_worker_document.cnic,
-        dateOfJoining=sample_worker_document.date_of_joining,
-        dateOfBirth=sample_worker_document.date_of_birth,
-        fatherHusbandName=sample_worker_document.father_husband_name,
-        departmentId=str(sample_worker_document.department_id),
+        date_of_joining=sample_worker_document.date_of_joining,
+        date_of_birth=sample_worker_document.date_of_birth,
+        father_husband_name=sample_worker_document.father_husband_name,
+        department_id=str(sample_worker_document.department_id),
+        department_name="Assembly",
         skill=sample_worker_document.skill,
-        contactNumber=sample_worker_document.contact_number,
+        contact_number=sample_worker_document.contact_number,
         gender=sample_worker_document.gender,
         address=sample_worker_document.address,
-        policeVerification=sample_worker_document.police_verification,
+        police_verification=sample_worker_document.police_verification,
         status=sample_worker_document.status,
-        createdAt=sample_worker_document.created_at,
-        updatedAt=sample_worker_document.updated_at,
+        created_at=sample_worker_document.created_at,
+        updated_at=sample_worker_document.updated_at,
     )

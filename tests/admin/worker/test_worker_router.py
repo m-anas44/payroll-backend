@@ -24,6 +24,9 @@ class TestCreateWorkerEndpointIntegration:
         data = res_json["data"]
         assert data["name"] == "Muhammad Ali"
         assert data["cnic"] == "35202-1234567-1"
+        assert data["workerPublicId"] == "wor_test12345678901234567"
+        assert "_id" not in data
+        assert "id" not in data
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
@@ -78,6 +81,9 @@ class TestGetWorkersEndpointIntegration:
         assert data["total"] == 1
         assert len(data["items"]) == 1
         assert data["items"][0]["name"] == "Muhammad Ali"
+        assert data["items"][0]["workerPublicId"] == "wor_test12345678901234567"
+        assert "_id" not in data["items"][0]
+        assert "id" not in data["items"][0]
         app.dependency_overrides.clear()
 
 
@@ -92,12 +98,14 @@ class TestGetWorkerByIdEndpointIntegration:
         app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
         mock_service_get_id.return_value = sample_worker_response
 
-        response = await client.get("/api/admin/workers/60c72b2f9b1d8b2a3c8e4f88")
+        response = await client.get("/api/admin/workers/wor_test12345678901234567")
 
         assert response.status_code == 200
         res_json = response.json()
         assert res_json["success"] is True
-        assert res_json["data"]["_id"] == "60c72b2f9b1d8b2a3c8e4f88"
+        assert res_json["data"]["workerPublicId"] == "wor_test12345678901234567"
+        assert "_id" not in res_json["data"]
+        assert "id" not in res_json["data"]
         app.dependency_overrides.clear()
 
 

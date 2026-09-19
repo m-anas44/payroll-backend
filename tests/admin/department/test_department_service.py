@@ -1,9 +1,10 @@
 from unittest.mock import patch
 
 import pytest
+from fastapi import HTTPException, status
+
 from app.schemas.v1.department import DepartmentCreateRequest, DepartmentListResponse
 from app.services.v1.admin.department_service import department_service
-from fastapi import HTTPException, status
 
 
 class TestDepartmentServiceUnit:
@@ -39,25 +40,17 @@ class TestDepartmentServiceUnit:
         assert "code" in exc.value.detail.lower()
 
     @pytest.mark.asyncio
-    async def test_get_department_by_invalid_id_format_raises_400(self):
-        with pytest.raises(HTTPException) as exc:
-            await department_service.get_department_by_id("invalid-id")
-
-        assert exc.value.status_code == status.HTTP_400_BAD_REQUEST
-        assert "Invalid department ID format" in exc.value.detail
-
-    @pytest.mark.asyncio
-    @patch("app.services.v1.admin.department_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.department_service.department_repository.get_department_by_identifier")
     async def test_get_department_by_id_not_found_raises_404(
-        self, mock_get_by_id, mock_object_id
+        self, mock_get_by_identifier, mock_object_id
     ):
-        mock_get_by_id.return_value = None
+        mock_get_by_identifier.return_value = None
 
         with pytest.raises(HTTPException) as exc:
             await department_service.get_department_by_id(mock_object_id)
 
         assert exc.value.status_code == status.HTTP_404_NOT_FOUND
-        assert "Department not found" in exc.value.detail
+        assert "not found" in exc.value.detail.lower()
 
     @pytest.mark.asyncio
     @patch("app.services.v1.admin.department_service.department_repository.count_departments")
@@ -74,14 +67,15 @@ class TestDepartmentServiceUnit:
         assert result.total == 1
         assert len(result.items) == 1
         assert result.items[0].name == "Engineering"
+        assert result.items[0].department_public_id == "dep_test12345678901234567"
 
     @pytest.mark.asyncio
     @patch("app.services.v1.admin.department_service.department_repository.delete_department")
-    @patch("app.services.v1.admin.department_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.department_service.department_repository.get_department_by_identifier")
     async def test_delete_department_success(
-        self, mock_get_by_id, mock_delete, sample_department_model, mock_object_id
+        self, mock_get_by_identifier, mock_delete, sample_department_model, mock_object_id
     ):
-        mock_get_by_id.return_value = sample_department_model
+        mock_get_by_identifier.return_value = sample_department_model
 
         result = await department_service.delete_department(mock_object_id)
 

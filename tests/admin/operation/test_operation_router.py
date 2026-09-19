@@ -1,4 +1,5 @@
 from unittest.mock import patch
+
 import pytest
 
 from app.core.security import get_current_admin_user
@@ -24,6 +25,9 @@ class TestCreateOperationEndpointIntegration:
         data = res_json["data"]
         assert data["name"] == "Sleeve Stitching"
         assert data["code"] == "OP-STITCH-01"
+        assert data["operationPublicId"] == "op_stitch_001"
+        assert "_id" not in data
+        assert "id" not in data
         app.dependency_overrides.clear()
 
 
@@ -51,12 +55,15 @@ class TestGetOperationsEndpointIntegration:
         data = res_json["data"]
         assert data["total"] == 1
         assert len(data["items"]) == 1
+        assert data["items"][0]["operationPublicId"] == "op_stitch_001"
         assert data["items"][0]["name"] == "Sleeve Stitching"
+        assert "_id" not in data["items"][0]
+        assert "id" not in data["items"][0]
         app.dependency_overrides.clear()
 
 
 class TestGetOperationByIdEndpointIntegration:
-    """Integration tests for GET /api/admin/operations/{id}."""
+    """Integration tests for GET /api/admin/operations/{operation_id}."""
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.operation_router.operation_service.get_operation_by_id")
@@ -66,17 +73,19 @@ class TestGetOperationByIdEndpointIntegration:
         app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
         mock_service_get_id.return_value = sample_operation_response
 
-        response = await client.get("/api/admin/operations/60c72b2f9b1d8b2a3c8e4f66")
+        response = await client.get("/api/admin/operations/op_stitch_001")
 
         assert response.status_code == 200
         res_json = response.json()
         assert res_json["success"] is True
-        assert res_json["data"]["_id"] == "60c72b2f9b1d8b2a3c8e4f66"
+        assert res_json["data"]["operationPublicId"] == "op_stitch_001"
+        assert "_id" not in res_json["data"]
+        assert "id" not in res_json["data"]
         app.dependency_overrides.clear()
 
 
 class TestUpdateOperationEndpointIntegration:
-    """Integration tests for PUT /api/admin/operations/{id}."""
+    """Integration tests for PUT /api/admin/operations/{operation_id}."""
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.operation_router.operation_service.update_operation")
@@ -87,18 +96,19 @@ class TestUpdateOperationEndpointIntegration:
         mock_service_update.return_value = sample_operation_response
 
         response = await client.put(
-            "/api/admin/operations/60c72b2f9b1d8b2a3c8e4f66",
+            "/api/admin/operations/op_stitch_001",
             json={"name": "Updated Sleeve Stitching"},
         )
 
         assert response.status_code == 200
         res_json = response.json()
         assert res_json["success"] is True
+        assert res_json["data"]["operationPublicId"] == "op_stitch_001"
         app.dependency_overrides.clear()
 
 
 class TestDeleteOperationEndpointIntegration:
-    """Integration tests for DELETE /api/admin/operations/{id}."""
+    """Integration tests for DELETE /api/admin/operations/{operation_id}."""
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.operation_router.operation_service.delete_operation")
@@ -108,7 +118,7 @@ class TestDeleteOperationEndpointIntegration:
         app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
         mock_service_delete.return_value = {"message": "Operation 'Sleeve Stitching' deleted successfully."}
 
-        response = await client.delete("/api/admin/operations/60c72b2f9b1d8b2a3c8e4f66")
+        response = await client.delete("/api/admin/operations/op_stitch_001")
 
         assert response.status_code == 200
         res_json = response.json()

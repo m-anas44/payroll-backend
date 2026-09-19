@@ -14,6 +14,7 @@ class Operation(Base):
         default_factory=lambda: generate_public_id("op"),
         alias="operationPublicId",
     )
+    article_id: PydanticObjectId = Field(..., alias="articleId")
     name: str = Field(..., min_length=2, max_length=150)
     code: str | None = Field(default=None, max_length=50)
     department_id: PydanticObjectId = Field(..., alias="departmentId")
@@ -29,9 +30,11 @@ class Operation(Base):
         keep_nulls = False
         indexes: ClassVar[list[IndexModel]] = [
             IndexModel([("operationPublicId", 1)], unique=True),
+            IndexModel([("articleId", 1)], unique=True, sparse=True),
             IndexModel([("code", 1)], unique=True, sparse=True),
             IndexModel([("departmentId", 1)]),
             IndexModel([("departmentId", 1), ("name", 1)], unique=True),
+            IndexModel([("status", 1)]),
         ]
 
     model_config = ConfigDict(

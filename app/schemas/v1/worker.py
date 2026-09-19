@@ -1,13 +1,14 @@
 from datetime import date, datetime
 
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
+
 from app.schemas.base import CamelModel
 from app.schemas.index import (
     Gender,
     PoliceVerificationStatus,
     WorkerStatus,
 )
-from beanie import PydanticObjectId
-from pydantic import ConfigDict, Field
 
 
 class WorkerCreateRequest(CamelModel):
@@ -46,27 +47,26 @@ class WorkerUpdateRequest(CamelModel):
 
 
 class WorkerResponse(CamelModel):
-    id: str = Field(..., alias="_id")
+    worker_public_id: str
     name: str
     cnic: str
-    date_of_joining: date = Field(..., alias="dateOfJoining")
-    date_of_birth: date | None = Field(default=None, alias="dateOfBirth")
-    father_husband_name: str | None = Field(default=None, alias="fatherHusbandName")
-    department_id: str = Field(..., alias="departmentId")
-    department_name: str | None = Field(default=None, alias="departmentName")
+    date_of_joining: date
+    date_of_birth: date | None = None
+    father_husband_name: str | None = None
+    department_id: str
+    department_name: str | None = None
     skill: str | None = None
-    contact_number: str | None = Field(default=None, alias="contactNumber")
+    contact_number: str | None = None
     gender: Gender | None = None
     address: str | None = None
-    police_verification: PoliceVerificationStatus = Field(..., alias="policeVerification")
+    police_verification: PoliceVerificationStatus
     status: WorkerStatus
-    created_at: datetime = Field(..., alias="createdAt")
-    updated_at: datetime = Field(..., alias="updatedAt")
+    created_at: datetime
+    updated_at: datetime
 
     model_config = ConfigDict(
         from_attributes=True,
         populate_by_name=True,
-        serialize_by_alias=True,
     )
 
 

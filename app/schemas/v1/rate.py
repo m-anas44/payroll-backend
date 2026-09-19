@@ -8,34 +8,37 @@ from app.schemas.index import RateStatus
 
 
 class RateCreateRequest(CamelModel):
-    operation_id: str = Field(..., alias="operationId")
-    amount: Decimal = Field(..., gt=Decimal("0"))
-    effective_from: datetime | None = Field(default=None, alias="effectiveFrom")
-    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
-    status: RateStatus | None = Field(default=RateStatus.ACTIVE)
+    article_id: str = Field(..., description="Article public ID or ObjectId")
+    operation_id: str = Field(..., description="Operation public ID or ObjectId")
+    amount: Decimal = Field(..., gt=Decimal(0))
+    effective_from: datetime | None = None
+    effective_to: datetime | None = None
+    status: RateStatus | None = RateStatus.ACTIVE
 
 
 class RateUpdateRequest(CamelModel):
-    amount: Decimal | None = Field(default=None, gt=Decimal("0"))
-    effective_from: datetime | None = Field(default=None, alias="effectiveFrom")
-    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
-    status: RateStatus | None = Field(default=None)
+    amount: Decimal = Field(..., gt=Decimal(0))
+    effective_from: datetime | None = None
+    effective_to: datetime | None = None
 
 
 class RateResponse(CamelModel):
-    id: str = Field(..., alias="_id")
-    operation_id: str = Field(..., alias="operationId")
-    amount: Decimal
-    effective_from: datetime = Field(..., alias="effectiveFrom")
-    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
+    rate_public_id: str
+    article_id: str
+    article_number: str | None = None
+    operation_id: str
+    operation_name: str | None = None
+    operation_code: str | None = None
+    amount: Decimal = Decimal(0)
+    effective_from: datetime
+    effective_to: datetime | None = None
     status: RateStatus
-    created_at: datetime = Field(..., alias="createdAt")
-    updated_at: datetime = Field(..., alias="updatedAt")
+    created_at: datetime
+    updated_at: datetime
 
     model_config = ConfigDict(
         from_attributes=True,
         populate_by_name=True,
-        serialize_by_alias=True,
     )
 
 

@@ -1,8 +1,12 @@
 import io
-from datetime import datetime, timezone
 from typing import Any
 
 import pandas as pd
+from beanie import PydanticObjectId
+from beanie.operators import In
+from fastapi import HTTPException, UploadFile, status
+
+from app.core.utils import get_current_time
 from app.models.department import Department
 from app.models.worker import Worker
 from app.repository.v1.department_repository import department_repository
@@ -17,46 +21,37 @@ from app.schemas.v1.worker import (
     WorkerResponse,
     WorkerUpdateRequest,
 )
-from beanie import PydanticObjectId
-from beanie.operators import In
-from fastapi import HTTPException, UploadFile, status
 
 
 class WorkerService:
 
-    async def _get_worker_model(self, worker_id: str) -> Worker:
-        if not PydanticObjectId.is_valid(worker_id):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid worker ID format.",
-            )
-
-        worker = await worker_repository.get_worker_by_id(PydanticObjectId(worker_id))
+    async def _get_worker_model(self, identifier: str) -> Worker:
+        worker = await worker_repository.get_worker_by_identifier(identifier)
         if not worker:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Worker not found.",
+                detail=f"Worker '{identifier}' not found.",
             )
         return worker
 
     def _to_response(self, worker: Worker, department_name: str | None = None) -> WorkerResponse:
         return WorkerResponse(
-            _id=str(worker.id),
+            worker_public_id=worker.worker_public_id,
             name=worker.name,
             cnic=worker.cnic,
-            dateOfJoining=worker.date_of_joining,
-            dateOfBirth=worker.date_of_birth,
-            fatherHusbandName=worker.father_husband_name,
-            departmentId=str(worker.department_id),
-            departmentName=department_name,
+            date_of_joining=worker.date_of_joining,
+            date_of_birth=worker.date_of_birth,
+            father_husband_name=worker.father_husband_name,
+            department_id=str(worker.department_id),
+            department_name=department_name,
             skill=worker.skill,
-            contactNumber=worker.contact_number,
+            contact_number=worker.contact_number,
             gender=worker.gender,
             address=worker.address,
-            policeVerification=worker.police_verification,
+            police_verification=worker.police_verification,
             status=worker.status,
-            createdAt=worker.created_at,
-            updatedAt=worker.updated_at,
+            created_at=worker.created_at,
+            updated_at=worker.updated_at,
         )
 
     async def create_worker(self, payload: WorkerCreateRequest) -> WorkerResponse:
@@ -330,7 +325,7 @@ class WorkerService:
 
         if payload.cnic and payload.cnic != worker.cnic:
             existing_cnic = await worker_repository.get_worker_by_cnic(payload.cnic)
-            if existing_cnic and str(existing_cnic.id) != str(worker.id):
+            if existing_cnic and existing_cnic.worker_public_id != worker.worker_public_id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Worker with CNIC '{payload.cnic}' already exists.",
@@ -367,7 +362,7 @@ class WorkerService:
         if payload.status is not None:
             worker.status = payload.status
 
-        worker.updated_at = datetime.now(timezone.utc)
+        worker.updated_at = get_current_time()
         updated_worker = await worker_repository.update_worker(worker)
 
         return self._to_response(updated_worker)

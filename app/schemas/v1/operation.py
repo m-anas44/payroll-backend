@@ -9,31 +9,37 @@ from app.schemas.index import Status
 
 class OperationCreateRequest(CamelModel):
     name: str = Field(..., min_length=2, max_length=150)
+    code: str | None = Field(default=None, max_length=50)
+    article_public_id: str = Field(..., alias="articlePublicId")
     department_id: PydanticObjectId = Field(..., alias="departmentId")
-    status: Status | None = Field(default=Status.ACTIVE)
+    required_workers: int = Field(default=1, ge=1, alias="requiredWorkers")
+    status: Status | None = Status.ACTIVE
 
 
 class OperationUpdateRequest(CamelModel):
     name: str | None = Field(default=None, min_length=2, max_length=150)
     code: str | None = Field(default=None, max_length=50)
     department_id: PydanticObjectId | None = Field(default=None, alias="departmentId")
-    status: Status | None = Field(default=None)
+    required_workers: int | None = Field(default=None, ge=1, alias="requiredWorkers")
+    status: Status | None = None
 
 
 class OperationResponse(CamelModel):
-    id: str = Field(..., alias="_id")
+    operation_public_id: str
     name: str
     code: str | None = None
-    department_id: str = Field(..., alias="departmentId")
-    department_name: str = Field(..., alias="departmentName")
+    article_public_id: str
+    article_number: str
+    department_id: str
+    department_name: str
+    required_workers: int
     status: Status
-    created_at: datetime = Field(..., alias="createdAt")
-    updated_at: datetime = Field(..., alias="updatedAt")
+    created_at: datetime
+    updated_at: datetime
 
     model_config = ConfigDict(
         from_attributes=True,
         populate_by_name=True,
-        serialize_by_alias=True,
     )
 
 

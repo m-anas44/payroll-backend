@@ -11,6 +11,32 @@ class WorkerRepository:
     async def create_worker(self, worker: Worker) -> Worker:
         return await worker.insert()
 
+    async def get_worker_by_public_id(self, public_id: str) -> Worker | None:
+        return await Worker.find_one(Worker.worker_public_id == public_id)
+
+    async def get_worker_by_identifier(self, identifier: str) -> Worker | None:
+        """Finds a worker by worker_public_id or MongoDB ObjectId."""
+        worker = await Worker.find_one(Worker.worker_public_id == identifier)
+        if not worker and PydanticObjectId.is_valid(identifier):
+            worker = await Worker.get(PydanticObjectId(identifier))
+        return worker
+
+    async def get_workers_by_identifiers(
+        self, identifiers: list[str]
+    ) -> list[Worker]:
+        """Resolves workers by either public IDs or ObjectIds."""
+        if not identifiers:
+            return []
+        valid_oids = [
+            PydanticObjectId(i) for i in identifiers if PydanticObjectId.is_valid(i)
+        ]
+        return await Worker.find(
+            Or(
+                In(Worker.worker_public_id, identifiers),
+                In(Worker.id, valid_oids),
+            )
+        ).to_list()
+
     async def get_worker_by_id(self, worker_id: PydanticObjectId) -> Worker | None:
         return await Worker.get(worker_id)
 
@@ -99,6 +125,7 @@ class WorkerRepository:
                 Or(
                     RegEx(Worker.name, s, "i"),
                     RegEx(Worker.cnic, s, "i"),
+                    RegEx(Worker.worker_public_id, s, "i"),
                     RegEx(Worker.contact_number, s, "i"),
                     RegEx(Worker.skill, s, "i"),
                 )

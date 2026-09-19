@@ -1,7 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
 
-from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field, field_validator
 
 from app.schemas.base import CamelModel
@@ -9,8 +8,8 @@ from app.schemas.index import RateStatus, Status
 
 
 class ArticleOperation(CamelModel):
-    operation_id: PydanticObjectId
-    required_workers: int = Field(default=1, ge=1)
+    operation_id: str = Field(..., alias="operationId")
+    required_workers: int = Field(default=1, ge=1, alias="requiredWorkers")
 
 
 class OperationRateRecord(CamelModel):
@@ -29,6 +28,7 @@ class ArticleOperationResponse(CamelModel):
     department_id: str | None = None
     department_name: str | None = None
     required_workers: int = 1
+    sequence: int | None = None
     current_rate: Decimal = Decimal("0.00")
     rate_history: list[OperationRateRecord] = Field(default_factory=list)
 
@@ -39,7 +39,7 @@ class ArticleOperationResponse(CamelModel):
 
 
 class ArticleCreateRequest(CamelModel):
-    article_number: str = Field(..., min_length=1, max_length=100)
+    article_number: str = Field(..., alias="articleNumber", min_length=1, max_length=100)
     name: str | None = Field(default=None, max_length=150)
     description: str | None = Field(default=None, max_length=500)
     status: Status | None = Status.ACTIVE
@@ -57,7 +57,7 @@ class ArticleCreateRequest(CamelModel):
 
 
 class ArticleUpdateRequest(CamelModel):
-    article_number: str | None = Field(default=None, min_length=1, max_length=100)
+    article_number: str | None = Field(default=None, alias="articleNumber", min_length=1, max_length=100)
     name: str | None = Field(default=None, max_length=150)
     description: str | None = Field(default=None, max_length=500)
     status: Status | None = None

@@ -1,3 +1,5 @@
+from fastapi import APIRouter, Query, Request, status
+
 from app.api.response import create_response
 from app.core.security import CurrentAdminUser
 from app.schemas.response import BaseResponse
@@ -8,7 +10,6 @@ from app.schemas.v1.operation import (
     OperationUpdateRequest,
 )
 from app.services.v1.admin.operation_service import operation_service
-from fastapi import APIRouter, Query, Request, status
 
 router = APIRouter(prefix="/operations")
 
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/operations")
     "",
     response_model=BaseResponse[OperationResponse],
     status_code=status.HTTP_201_CREATED,
-    summary="Create a new operation",
+    summary="Create a master operation for an article",
 )
 async def create_operation(
     request: Request,
@@ -32,16 +33,20 @@ async def create_operation(
     "",
     response_model=BaseResponse[OperationListResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get paginated list of operations with search",
+    summary="Get paginated list of operations filtered by article, department, or keyword",
 )
 async def get_operations(
     request: Request,
     current_user: CurrentAdminUser,
-    search: str | None = Query(None, description="Search term for operation name or code"),
+    article_id: str | None = Query(None, alias="articleId", description="Filter by Article ID or Public ID"),
+    department_id: str | None = Query(None, alias="departmentId", description="Filter by Department ID"),
+    search: str | None = Query(None, description="Search term for operation name, public ID, or code"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
 ) -> BaseResponse[OperationListResponse]:
     result = await operation_service.get_operations(
+        article_identifier=article_id,
+        department_identifier=department_id,
         search=search,
         page=page,
         limit=limit,
@@ -53,7 +58,7 @@ async def get_operations(
     "/{operation_id}",
     response_model=BaseResponse[OperationResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get operation details by ID",
+    summary="Get operation details by public ID or Object ID",
 )
 async def get_operation_by_id(
     request: Request,
@@ -84,7 +89,7 @@ async def update_operation(
     "/{operation_id}",
     response_model=BaseResponse[dict[str, str]],
     status_code=status.HTTP_200_OK,
-    summary="Delete an operation by ID",
+    summary="Delete an operation",
 )
 async def delete_operation(
     request: Request,

@@ -1,6 +1,14 @@
-from datetime import date, datetime, timezone
+import asyncio
+from datetime import UTC, date, datetime
 
+from beanie import PydanticObjectId
+from fastapi import HTTPException, status
+
+from app.core.utils import get_current_time
+from app.models.article import Article
+from app.models.operation import Operation
 from app.models.rate import Rate
+from app.repository.v1.article_repository import article_repository
 from app.repository.v1.operation_repository import operation_repository
 from app.repository.v1.rate_repository import rate_repository
 from app.schemas.index import RateStatus
@@ -10,86 +18,91 @@ from app.schemas.v1.rate import (
     RateResponse,
     RateUpdateRequest,
 )
-from beanie import PydanticObjectId
-from fastapi import HTTPException, status
 
 
 class RateService:
 
     async def create_or_revise_rate(self, payload: RateCreateRequest) -> RateResponse:
-        """
-        Creates a new rate or revises an existing rate.
-        Automatically defaults effective_from to current time if not provided and supersedes prior active rates.
-        """
-        operation = await operation_repository.get_operation_by_id(payload.operation_id)
-
-        if not operation:
+        article = await article_repository.get_article_by_identifier(payload.article_id)
+        if not article:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Operation with ID '{payload.operation_id}' does not exist.",
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Article '{payload.article_id}' does not exist.",
             )
 
-        effective_start_date = payload.effective_from or datetime.now(timezone.utc)
+        operation = await operation_repository.get_operation_by_identifier(payload.operation_id)
+        if not operation:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Operation '{payload.operation_id}' does not exist.",
+            )
 
-        previous_active_rate = await rate_repository.get_active_rate_for_operation(
-            operation_id=PydanticObjectId(payload.operation_id),
+        effective_start = payload.effective_from or get_current_time()
+
+        # Supersede any currently active rate for this (article, operation) pair
+        previous_rate = await rate_repository.get_active_rate_for_article_operation(
+            article_id=article.id,
+            operation_id=operation.id,
         )
 
-        if previous_active_rate:
-            close_date = effective_start_date
+        if previous_rate:
+            close_date = effective_start
+            if close_date < previous_rate.effective_from:
+                close_date = previous_rate.effective_from
 
-            if close_date < previous_active_rate.effective_from:
-                close_date = previous_active_rate.effective_from
+            previous_rate.effective_to = close_date
+            previous_rate.status = RateStatus.SUPERSEDED
+            previous_rate.updated_at = get_current_time()
+            await rate_repository.update_rate(previous_rate)
 
-            previous_active_rate.effective_to = close_date
-            previous_active_rate.status = RateStatus.SUPERSEDED
-            previous_active_rate.updated_at = datetime.now(timezone.utc)
-
-            await rate_repository.update_rate(previous_active_rate)
-
-        rate = Rate(
-            operation_id=PydanticObjectId(payload.operation_id),
+        new_rate = Rate(
+            article_id=article.id,
+            operation_id=operation.id,
             amount=payload.amount,
-            effective_from=effective_start_date,
-            effective_to=payload.effective_to or None,
+            effective_from=effective_start,
+            effective_to=payload.effective_to,
             status=payload.status or RateStatus.ACTIVE,
         )
 
-        saved = await rate_repository.create_rate(rate)
-        return await self._to_response(saved)
+        saved = await rate_repository.create_rate(new_rate)
+        return self._to_response(saved, article=article, operation=operation)
 
     async def update_rate(
         self,
-        rate_id: str,
+        rate_identifier: str,
         payload: RateUpdateRequest,
     ) -> RateResponse:
-        rate = await self._get_rate_model(rate_id)
+        rate = await self._get_rate_model(rate_identifier)
+
         if rate.status != RateStatus.ACTIVE or rate.effective_to is not None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only active rates without an expiration date can be revised.",
             )
 
-        now = datetime.now(timezone.utc)
-        effective_start = payload.effective_from or now
-        close_date = effective_start
-
-        rate.effective_to = close_date
+        effective_start = payload.effective_from or get_current_time()
+        rate.effective_to = effective_start
         rate.status = RateStatus.SUPERSEDED
+        rate.updated_at = get_current_time()
         await rate_repository.update_rate(rate)
 
         new_rate = Rate(
-            operation_id=PydanticObjectId(rate.operation_id),
+            article_id=rate.article_id,
+            operation_id=rate.operation_id,
             amount=payload.amount,
-            effective_from=close_date,
-            effective_to=None,
+            effective_from=effective_start,
+            effective_to=payload.effective_to,
             status=RateStatus.ACTIVE,
         )
         saved = await rate_repository.create_rate(new_rate)
-        return await self._to_response(saved)
+
+        article = await article_repository.get_article_by_id(saved.article_id)
+        operation = await operation_repository.get_operation_by_id(str(saved.operation_id))
+        return self._to_response(saved, article=article, operation=operation)
 
     async def get_rates(
         self,
+        article_id: str | None = None,
         operation_id: str | None = None,
         status_filter: RateStatus | None = None,
         page: int = 1,
@@ -99,60 +112,55 @@ class RateService:
         limit = max(1, min(100, limit))
         skip = (page - 1) * limit
 
-        op_obj_id = self._parse_object_id(operation_id, "operationId")
+        art_oid: PydanticObjectId | None = None
+        if article_id:
+            art = await article_repository.get_article_by_identifier(article_id)
+            if not art:
+                return RateListResponse(total=0, page=page, limit=limit, items=[])
+            art_oid = art.id
 
-        effective_status = status_filter or RateStatus.ACTIVE
+        op_oid: PydanticObjectId | None = None
+        if operation_id:
+            op = await operation_repository.get_operation_by_identifier(operation_id)
+            if not op:
+                return RateListResponse(total=0, page=page, limit=limit, items=[])
+            op_oid = op.id
 
         items = await rate_repository.get_rates(
-            operation_id=op_obj_id,
-            status=effective_status,
+            article_id=art_oid,
+            operation_id=op_oid,
+            status=status_filter,
             skip=skip,
             limit=limit,
         )
         total = await rate_repository.count_rates(
-            operation_id=op_obj_id,
-            status=effective_status,
-        )
-
-        response_items = [
-            await self._to_response(item)
-            for item in items
-        ]
-
-        return RateListResponse(
-            total=total,
-            page=page,
-            limit=limit,
-            items=response_items,
-        )
-
-    async def get_rate_history(
-        self,
-        operation_id: str | None = None,
-        status_filter: RateStatus | None = RateStatus.SUPERSEDED,
-        page: int = 1,
-        limit: int = 10,
-    ) -> RateListResponse:
-        page = max(1, page)
-        limit = max(1, min(100, limit))
-        skip = (page - 1) * limit
-
-        op_obj_id = self._parse_object_id(operation_id, "operationId")
-
-        items = await rate_repository.get_rate_history(
-            operation_id=op_obj_id,
-            status=status_filter,
-            skip=skip,
-            limit=limit,
-        )
-        total = await rate_repository.count_rate_history(
-            operation_id=op_obj_id,
+            article_id=art_oid,
+            operation_id=op_oid,
             status=status_filter,
         )
 
+        if not items:
+            return RateListResponse(total=total, page=page, limit=limit, items=[])
+
+        # Batch prefetch associated articles and operations
+        art_ids = list({r.article_id for r in items})
+        op_ids = list({r.operation_id for r in items})
+
+        articles, operations = await asyncio.gather(
+            article_repository.get_articles_by_ids(art_ids),
+            operation_repository.get_operations_by_ids(op_ids),
+        )
+
+        art_map = {a.id: a for a in articles}
+        op_map = {o.id: o for o in operations}
+
         response_items = [
-            await self._to_response(item)
-            for item in items
+            self._to_response(
+                r,
+                article=art_map.get(r.article_id),
+                operation=op_map.get(r.operation_id),
+            )
+            for r in items
         ]
 
         return RateListResponse(
@@ -164,71 +172,83 @@ class RateService:
 
     async def get_effective_rate(
         self,
+        article_id: str,
         operation_id: str,
         target_date: date | None = None,
     ) -> RateResponse:
-        op_obj_id = self._parse_required_object_id(operation_id, "operationId")
+        article = await article_repository.get_article_by_identifier(article_id)
+        if not article:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Article '{article_id}' does not exist.",
+            )
 
-        if target_date:
-            lookup_datetime = datetime.combine(target_date, datetime.max.time(), tzinfo=timezone.utc)
-        else:
-            lookup_datetime = datetime.now(timezone.utc)
+        operation = await operation_repository.get_operation_by_identifier(operation_id)
+        if not operation:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Operation '{operation_id}' does not exist.",
+            )
+
+        lookup_dt = (
+            datetime.combine(target_date, datetime.max.time(), tzinfo=UTC)
+            if target_date
+            else get_current_time()
+        )
 
         rate = await rate_repository.get_effective_rate_on_date(
-            operation_id=op_obj_id,
-            target_date=lookup_datetime,
+            article_id=article.id,
+            operation_id=operation.id,
+            target_date=lookup_dt,
         )
 
         if not rate:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="No active rate found for the specified operation.",
+                detail=f"No active rate found for article '{article.article_number}' and operation '{operation.name}'.",
             )
 
-        return await self._to_response(rate)
+        return self._to_response(rate, article=article, operation=operation)
 
-    async def get_rate_by_id(self, rate_id: str) -> RateResponse:
-        rate = await self._get_rate_model(rate_id)
-        return await self._to_response(rate)
+    async def get_rate_by_id(self, rate_identifier: str) -> RateResponse:
+        rate = await self._get_rate_model(rate_identifier)
+        article = await article_repository.get_article_by_id(rate.article_id)
+        operation = await operation_repository.get_operation_by_id(str(rate.operation_id))
+        return self._to_response(rate, article=article, operation=operation)
 
-    async def delete_rate(self, rate_id: str) -> dict[str, str]:
-        rate = await self._get_rate_model(rate_id)
+    async def delete_rate(self, rate_identifier: str) -> dict[str, str]:
+        rate = await self._get_rate_model(rate_identifier)
         await rate_repository.delete_rate(rate)
-        return {"message": "Rate record deleted successfully."}
+        return {"message": f"Rate '{rate.rate_public_id}' deleted successfully."}
 
-    async def _get_rate_model(self, rate_id: str) -> Rate:
-        obj_id = self._parse_required_object_id(rate_id, "rateId")
-        rate = await rate_repository.get_rate_by_id(obj_id)
+    async def _get_rate_model(self, identifier: str) -> Rate:
+        rate = await rate_repository.get_rate_by_identifier(identifier)
         if not rate:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Rate record not found.",
+                detail=f"Rate record '{identifier}' not found.",
             )
         return rate
 
-    def _parse_object_id(self, val: str | None, field_name: str) -> PydanticObjectId | None:
-        if not val:
-            return None
-        return self._parse_required_object_id(val, field_name)
-
-    def _parse_required_object_id(self, val: str, field_name: str) -> PydanticObjectId:
-        if not PydanticObjectId.is_valid(val):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid {field_name} format.",
-            )
-        return PydanticObjectId(val)
-
-    async def _to_response(self, rate: Rate, article_number: str | None = None) -> RateResponse:
+    def _to_response(
+        self,
+        rate: Rate,
+        article: Article | None = None,
+        operation: Operation | None = None,
+    ) -> RateResponse:
         return RateResponse(
-            _id=str(rate.id),
-            operationId=str(rate.operation_id),
+            rate_public_id=rate.rate_public_id,
+            article_id=article.article_public_id if article else str(rate.article_id),
+            article_number=article.article_number if article else None,
+            operation_id=operation.operation_public_id if operation else str(rate.operation_id),
+            operation_name=operation.name if operation else None,
+            operation_code=operation.code if operation else None,
             amount=rate.amount,
-            effectiveFrom=rate.effective_from,
-            effectiveTo=rate.effective_to,
+            effective_from=rate.effective_from,
+            effective_to=rate.effective_to,
             status=rate.status,
-            createdAt=rate.created_at,
-            updatedAt=rate.updated_at,
+            created_at=rate.created_at,
+            updated_at=rate.updated_at,
         )
 
 

@@ -1,18 +1,25 @@
 from datetime import date
 from typing import ClassVar
 
+from beanie import PydanticObjectId
+from pydantic import ConfigDict, Field
+from pymongo import IndexModel
+
+from app.core.utils import generate_public_id
 from app.models.base import Base
 from app.schemas.index import (
     Gender,
     PoliceVerificationStatus,
     WorkerStatus,
 )
-from beanie import PydanticObjectId
-from pydantic import ConfigDict, Field
-from pymongo import IndexModel
 
 
 class Worker(Base):
+    worker_public_id: str = Field(
+        default_factory=lambda: generate_public_id("wor"),
+        alias="workerPublicId",
+    )
+
     name: str = Field(
         ...,
         min_length=2,
@@ -80,6 +87,10 @@ class Worker(Base):
         keep_nulls = False
 
         indexes: ClassVar[list[IndexModel]] = [
+            IndexModel(
+                [("workerPublicId", 1)],
+                unique=True,
+            ),
             IndexModel(
                 [("cnic", 1)],
                 unique=True,

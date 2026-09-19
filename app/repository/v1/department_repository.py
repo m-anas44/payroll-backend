@@ -23,6 +23,7 @@ class DepartmentRepository:
                 Or(
                     RegEx(Department.name, search_regex, "i"),
                     RegEx(Department.code, search_regex, "i"),
+                    RegEx(Department.department_public_id, search_regex, "i"),
                 )
             )
 
@@ -32,6 +33,30 @@ class DepartmentRepository:
 
     async def create_department(self, department: Department) -> Department:
         return await department.insert()
+
+    async def get_department_by_public_id(self, public_id: str) -> Department | None:
+        return await Department.find_one(Department.department_public_id == public_id)
+
+    async def get_department_by_identifier(self, identifier: str) -> Department | None:
+        """Finds a department by department_public_id or MongoDB ObjectId."""
+        dept = await Department.find_one(Department.department_public_id == identifier)
+        if not dept and PydanticObjectId.is_valid(identifier):
+            dept = await Department.get(PydanticObjectId(identifier))
+        return dept
+
+    async def get_departments_by_identifiers(self, identifiers: list[str]) -> list[Department]:
+        """Resolves departments by either public IDs or ObjectIds."""
+        if not identifiers:
+            return []
+        valid_oids = [
+            PydanticObjectId(i) for i in identifiers if PydanticObjectId.is_valid(i)
+        ]
+        return await Department.find(
+            Or(
+                In(Department.department_public_id, identifiers),
+                In(Department.id, valid_oids),
+            )
+        ).to_list()
 
     async def get_department_by_id(self, dept_id: PydanticObjectId) -> Department | None:
         return await Department.get(dept_id)

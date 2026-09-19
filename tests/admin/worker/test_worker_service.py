@@ -36,23 +36,15 @@ class TestWorkerServiceUnit:
         assert "does not exist" in exc.value.detail
 
     @pytest.mark.asyncio
-    async def test_get_worker_by_id_invalid_objectid_raises_400(self):
-        with pytest.raises(HTTPException) as exc:
-            await worker_service.get_worker_by_id("invalid-hex-id")
-
-        assert exc.value.status_code == 400
-        assert "Invalid worker ID format" in exc.value.detail
-
-    @pytest.mark.asyncio
-    @patch("app.services.v1.admin.worker_service.worker_repository.get_worker_by_id")
-    async def test_get_worker_by_id_not_found_raises_404(self, mock_get_by_id):
-        mock_get_by_id.return_value = None
+    @patch("app.services.v1.admin.worker_service.worker_repository.get_worker_by_identifier")
+    async def test_get_worker_by_id_not_found_raises_404(self, mock_get_by_identifier):
+        mock_get_by_identifier.return_value = None
 
         with pytest.raises(HTTPException) as exc:
-            await worker_service.get_worker_by_id("60c72b2f9b1d8b2a3c8e4f88")
+            await worker_service.get_worker_by_id("wor_unknown123")
 
         assert exc.value.status_code == 404
-        assert "Worker not found" in exc.value.detail
+        assert "not found" in exc.value.detail.lower()
 
     @pytest.mark.asyncio
     @patch("app.services.v1.admin.worker_service.Worker.find")

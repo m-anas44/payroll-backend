@@ -1,11 +1,12 @@
-from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
+from fastapi import status
+
 from app.core.security import get_current_admin_user
+from app.core.utils import get_current_time
 from app.schemas.index import Status
 from app.schemas.v1.department import DepartmentListResponse, DepartmentResponse
-from fastapi import status
 
 
 class TestDepartmentRouterIntegration:
@@ -19,15 +20,15 @@ class TestDepartmentRouterIntegration:
 
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
 
-        now = datetime.now(timezone.utc)
+        now = get_current_time()
         mock_create.return_value = DepartmentResponse(
-            _id=mock_object_id,
+            department_public_id="dep_test12345678901234567",
             name="Engineering",
             code="ENG-01",
             description="Software Engineering Department",
             status=Status.ACTIVE,
-            createdAt=now,
-            updatedAt=now,
+            created_at=now,
+            updated_at=now,
         )
 
         response = await client.post("/api/admin/departments", json=valid_department_payload)
@@ -37,6 +38,8 @@ class TestDepartmentRouterIntegration:
         assert res_json["success"] is True
         data = res_json["data"]
         assert data["name"] == "Engineering"
+        assert data["departmentPublicId"] == "dep_test12345678901234567"
+        assert "_id" not in data
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
@@ -48,20 +51,20 @@ class TestDepartmentRouterIntegration:
 
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
 
-        now = datetime.now(timezone.utc)
+        now = get_current_time()
         mock_get_all.return_value = DepartmentListResponse(
             total=1,
             page=1,
             limit=20,
             items=[
                 DepartmentResponse(
-                    _id=mock_object_id,
+                    department_public_id="dep_test12345678901234567",
                     name="Engineering",
                     code="ENG-01",
                     description="Software Engineering Department",
                     status=Status.ACTIVE,
-                    createdAt=now,
-                    updatedAt=now,
+                    created_at=now,
+                    updated_at=now,
                 )
             ],
         )

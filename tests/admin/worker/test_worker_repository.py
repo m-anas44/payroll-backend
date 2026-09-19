@@ -28,3 +28,23 @@ class TestWorkerRepositoryUnit:
         result = await worker_repository.get_worker_by_cnic("35202-1234567-1")
 
         assert result.name == "Muhammad Ali"
+
+    @pytest.mark.asyncio
+    @patch("app.models.worker.Worker.find_one", new_callable=AsyncMock)
+    async def test_get_worker_by_public_id_queries_beanie(self, mock_find_one, sample_worker_document):
+        mock_find_one.return_value = sample_worker_document
+
+        result = await worker_repository.get_worker_by_public_id("wor_test123")
+
+        assert result == sample_worker_document
+        mock_find_one.assert_called_once()
+
+    @pytest.mark.asyncio
+    @patch("app.models.worker.Worker.find_one", new_callable=AsyncMock)
+    async def test_get_worker_by_identifier_queries_beanie(self, mock_find_one, sample_worker_document):
+        mock_find_one.return_value = sample_worker_document
+
+        result = await worker_repository.get_worker_by_identifier("wor_test123")
+
+        assert result == sample_worker_document
+        mock_find_one.assert_called_once()

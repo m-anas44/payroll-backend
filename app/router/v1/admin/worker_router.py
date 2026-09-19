@@ -1,3 +1,5 @@
+from fastapi import APIRouter, File, Query, Request, UploadFile, status
+
 from app.api.response import create_response
 from app.core.security import CurrentAdminUser
 from app.schemas.index import PoliceVerificationStatus, WorkerStatus
@@ -13,7 +15,6 @@ from app.schemas.v1.worker import (
 )
 from app.services.v1.admin.worker_pdf_service import worker_pdf_service
 from app.services.v1.admin.worker_service import worker_service
-from fastapi import APIRouter, File, Query, Request, UploadFile, status
 
 router = APIRouter(prefix="/workers")
 
@@ -79,7 +80,7 @@ async def get_workers(
     police_verification: PoliceVerificationStatus | None = Query(
         None, alias="policeVerification", description="Filter by police verification status"
     ),
-    search: str | None = Query(None, description="Search term for name, CNIC, contact, or skill"),
+    search: str | None = Query(None, description="Search term for name, CNIC, public ID, contact, or skill"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
 ) -> BaseResponse[WorkerListResponse]:
@@ -127,7 +128,7 @@ async def export_workers_pdf(
     "/{worker_id}",
     response_model=BaseResponse[WorkerResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get worker details by ID",
+    summary="Get worker details by public ID or ID",
 )
 async def get_worker_by_id(
     request: Request,
@@ -142,7 +143,7 @@ async def get_worker_by_id(
     "/{worker_id}",
     response_model=BaseResponse[WorkerResponse],
     status_code=status.HTTP_200_OK,
-    summary="Update worker details",
+    summary="Update worker details by public ID or ID",
 )
 async def update_worker(
     request: Request,
@@ -158,7 +159,7 @@ async def update_worker(
     "/{worker_id}",
     response_model=BaseResponse[dict[str, str]],
     status_code=status.HTTP_200_OK,
-    summary="Delete a worker by ID",
+    summary="Delete a worker by public ID or ID",
 )
 async def delete_worker(
     request: Request,

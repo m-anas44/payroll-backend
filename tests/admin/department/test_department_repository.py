@@ -1,10 +1,11 @@
-import pytest
-from unittest.mock import patch, AsyncMock
+from unittest.mock import AsyncMock, patch
 
+import pytest
+
+from app.models.department import Department
 from app.repository.v1.department_repository import department_repository
 from app.schemas.index import Status
 
-from app.models.department import Department
 
 class TestDepartmentRepositoryUnit:
 
@@ -32,3 +33,23 @@ class TestDepartmentRepositoryUnit:
 
         await department_repository.create_department(sample_department_model)
         sample_department_model.insert.assert_called_once()
+
+    @pytest.mark.asyncio
+    @patch("app.models.department.Department.find_one", new_callable=AsyncMock)
+    async def test_get_department_by_public_id_calls_find_one(
+        self, mock_find_one, sample_department_model
+    ):
+        mock_find_one.return_value = sample_department_model
+        result = await department_repository.get_department_by_public_id("dep_test123")
+        assert result == sample_department_model
+        mock_find_one.assert_called_once()
+
+    @pytest.mark.asyncio
+    @patch("app.models.department.Department.find_one", new_callable=AsyncMock)
+    async def test_get_department_by_identifier_found_by_public_id(
+        self, mock_find_one, sample_department_model
+    ):
+        mock_find_one.return_value = sample_department_model
+        result = await department_repository.get_department_by_identifier("dep_test123")
+        assert result == sample_department_model
+        mock_find_one.assert_called_once()

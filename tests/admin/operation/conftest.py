@@ -1,10 +1,11 @@
+from datetime import UTC, datetime
+
 import pytest
-from datetime import datetime, timezone
 from beanie import PydanticObjectId
 
 from app.models.operation import Operation
-from app.schemas.v1.operation import OperationResponse
 from app.schemas.index import Status
+from app.schemas.v1.operation import OperationResponse
 
 
 @pytest.fixture
@@ -13,6 +14,7 @@ def valid_operation_payload():
         "name": "Sleeve Stitching",
         "code": "OP-STITCH-01",
         "departmentId": "60c72b2f9b1d8b2a3c8e4f99",
+        "requiredWorkers": 1,
         "status": Status.ACTIVE.value,
     }
 
@@ -21,24 +23,27 @@ def valid_operation_payload():
 def sample_operation_document():
     return Operation(
         id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f66"),
+        operation_public_id="op_stitch_001",
         name="Sleeve Stitching",
         code="OP-STITCH-01",
         department_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f99"),
+        required_workers=1,
         status=Status.ACTIVE,
-        created_at=datetime.now(timezone.utc),
-        updated_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
     )
 
 
 @pytest.fixture
 def sample_operation_response(sample_operation_document):
     return OperationResponse(
-        _id=str(sample_operation_document.id),
+        operation_public_id=sample_operation_document.operation_public_id,
         name=sample_operation_document.name,
         code=sample_operation_document.code,
-        departmentId=str(sample_operation_document.department_id),
-        departmentName="Assembly",
+        department_id=str(sample_operation_document.department_id),
+        department_name="Assembly",
+        required_workers=sample_operation_document.required_workers,
         status=sample_operation_document.status,
-        createdAt=sample_operation_document.created_at,
-        updatedAt=sample_operation_document.updated_at,
+        created_at=sample_operation_document.created_at,
+        updated_at=sample_operation_document.updated_at,
     )

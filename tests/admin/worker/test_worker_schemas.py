@@ -1,5 +1,8 @@
-from app.schemas.v1.worker import WorkerCreateRequest, WorkerUpdateRequest
 from app.schemas.index import WorkerStatus
+from app.schemas.v1.worker import (
+    WorkerCreateRequest,
+    WorkerUpdateRequest,
+)
 
 
 class TestWorkerRequestSchemaUnit:
@@ -16,3 +19,12 @@ class TestWorkerRequestSchemaUnit:
         assert req.name == "Ali Ahmad"
         assert req.cnic is None
         assert req.status is None
+
+    def test_worker_response_serialization(self, sample_worker_response):
+        data = sample_worker_response.model_dump(by_alias=True)
+        assert data["workerPublicId"] == "wor_test12345678901234567"
+        assert "_id" not in data
+        assert "id" not in data
+        assert "createdAt" in data
+        assert "updatedAt" in data
+        assert "departmentId" in data

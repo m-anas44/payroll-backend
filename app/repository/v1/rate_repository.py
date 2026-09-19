@@ -13,15 +13,24 @@ class RateRepository:
     async def create_rate(self, rate: Rate) -> Rate:
         return await rate.insert()
 
-    async def get_rate_by_id(self, rate_id: PydanticObjectId) -> Rate | None:
-        return await Rate.get(rate_id)
+    async def get_rate_by_public_id(self, public_id: str) -> Rate | None:
+        return await Rate.find_one(Rate.rate_public_id == public_id)
 
-    async def get_active_rate_for_operation(
+    async def get_rate_by_identifier(self, identifier: str) -> Rate | None:
+        """Finds rate by rate_public_id or BSON ObjectId."""
+        rate = await Rate.find_one(Rate.rate_public_id == identifier)
+        if not rate and PydanticObjectId.is_valid(identifier):
+            rate = await Rate.get(PydanticObjectId(identifier))
+        return rate
+
+    async def get_active_rate_for_article_operation(
         self,
+        article_id: PydanticObjectId,
         operation_id: PydanticObjectId,
     ) -> Rate | None:
-        """Finds current open-ended active rate for the given operation."""
+        """Finds currently active rate for an article's specific operation."""
         return await Rate.find_one(
+            Rate.article_id == article_id,
             Rate.operation_id == operation_id,
             Rate.status == RateStatus.ACTIVE,
             Or(
@@ -31,39 +40,16 @@ class RateRepository:
             sort=[("effectiveFrom", -1)],
         )
 
-    async def get_active_rates_for_operations(
-        self, operation_ids: list[PydanticObjectId]
-    ) -> list[Rate]:
-        """Bulk fetches active rates for multiple operations matching validity dates."""
-        if not operation_ids:
-            return []
-        return await Rate.find(
-            In(Rate.operation_id, operation_ids),
-            Rate.status == RateStatus.ACTIVE,
-            Or(
-                Eq(Rate.effective_to, None),
-                Rate.effective_to >= datetime.now(UTC),
-            ),
-        ).sort("-effectiveFrom").to_list()
-
-    async def get_all_rates_for_operations(
-        self, operation_ids: list[PydanticObjectId]
-    ) -> list[Rate]:
-        """Fetches full historical rate audits for the given operations."""
-        if not operation_ids:
-            return []
-        return await Rate.find(
-            In(Rate.operation_id, operation_ids)
-        ).sort("-effectiveFrom").to_list()
-
     async def get_effective_rate_on_date(
         self,
+        article_id: PydanticObjectId,
         operation_id: PydanticObjectId,
         target_date: datetime,
     ) -> Rate | None:
-        """Lookup active or historical rate in effect on a specific transaction date."""
-        logger.debug(f"Lookup effective rate for operation {operation_id} on {target_date}")
+        """Finds the rate in effect for an (article, operation) pair on a given date."""
+        logger.debug(f"Lookup rate for article {article_id}, op {operation_id} on {target_date}")
         return await Rate.find_one(
+            Rate.article_id == article_id,
             Rate.operation_id == operation_id,
             Rate.effective_from <= target_date,
             Or(
@@ -76,13 +62,15 @@ class RateRepository:
 
     async def get_rates(
         self,
+        article_id: PydanticObjectId | None = None,
         operation_id: PydanticObjectId | None = None,
         status: RateStatus | None = None,
         skip: int = 0,
         limit: int = 20,
     ) -> list[Rate]:
-        """Paginated search for rates and revisions."""
         conditions = []
+        if article_id:
+            conditions.append(Rate.article_id == article_id)
         if operation_id:
             conditions.append(Rate.operation_id == operation_id)
         if status:
@@ -93,10 +81,13 @@ class RateRepository:
 
     async def count_rates(
         self,
+        article_id: PydanticObjectId | None = None,
         operation_id: PydanticObjectId | None = None,
         status: RateStatus | None = None,
     ) -> int:
         conditions = []
+        if article_id:
+            conditions.append(Rate.article_id == article_id)
         if operation_id:
             conditions.append(Rate.operation_id == operation_id)
         if status:
@@ -104,10 +95,6 @@ class RateRepository:
 
         query = Rate.find(*conditions) if conditions else Rate.find_all()
         return await query.count()
-
-    # Aliases for backwards-compatibility with existing calls
-    get_rate_history = get_rates
-    count_rate_history = count_rates
 
     async def update_rate(self, rate: Rate) -> Rate:
         return await rate.save()
