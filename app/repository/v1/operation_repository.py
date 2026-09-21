@@ -11,8 +11,11 @@ class OperationRepository:
     async def create_operation(self, operation: Operation) -> Operation:
         return await operation.insert()
 
-    async def get_operation_by_public_id(self, public_id: str) -> Operation | None:
-        return await Operation.find_one(Operation.operation_public_id == public_id)
+    async def get_operations_by_article(
+        self, article_id: PydanticObjectId
+    ) -> list[Operation]:
+        """Fetch all operations belonging to a specific article."""
+        return await Operation.find(Operation.article_id == article_id).to_list()
 
     async def get_operation_by_identifier(self, identifier: str) -> Operation | None:
         """Finds operation by operation_public_id or BSON ObjectId."""

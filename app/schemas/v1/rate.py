@@ -8,28 +8,36 @@ from app.schemas.index import RateStatus
 
 
 class RateCreateRequest(CamelModel):
-    article_id: str = Field(..., description="Article public ID or ObjectId")
-    operation_id: str = Field(..., description="Operation public ID or ObjectId")
+    article_public_id: str = Field(
+        ...,
+        alias="articlePublicId",
+        description="Article public ID",
+    )
+    operation_public_id: str = Field(
+        ...,
+        alias="operationPublicId",
+        description="Operation public ID",
+    )
     amount: Decimal = Field(..., gt=Decimal(0))
-    effective_from: datetime | None = None
-    effective_to: datetime | None = None
+    effective_from: datetime | None = Field(default=None, alias="effectiveFrom")
+    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
     status: RateStatus | None = RateStatus.ACTIVE
 
 
 class RateUpdateRequest(CamelModel):
     amount: Decimal = Field(..., gt=Decimal(0))
-    effective_from: datetime | None = None
-    effective_to: datetime | None = None
+    effective_from: datetime | None = Field(default=None, alias="effectiveFrom")
+    effective_to: datetime | None = Field(default=None, alias="effectiveTo")
 
 
 class RateResponse(CamelModel):
     rate_public_id: str
-    article_id: str
-    article_number: str | None = None
-    operation_id: str
-    operation_name: str | None = None
+    article_public_id: str
+    article_number: str
+    operation_public_id: str
+    operation_name: str
     operation_code: str | None = None
-    amount: Decimal = Decimal(0)
+    amount: Decimal = Decimal("0.00")
     effective_from: datetime
     effective_to: datetime | None = None
     status: RateStatus

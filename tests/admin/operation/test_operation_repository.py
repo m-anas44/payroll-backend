@@ -11,12 +11,12 @@ class TestOperationRepositoryUnit:
 
     @pytest.mark.asyncio
     @patch("app.models.operation.Operation.find_one", new_callable=AsyncMock)
-    async def test_get_operation_by_public_id_queries_beanie(
+    async def test_get_operation_by_identifier_queries_beanie(
         self, mock_find_one, sample_operation_document
     ):
         mock_find_one.return_value = sample_operation_document
 
-        result = await operation_repository.get_operation_by_public_id("op_stitch_001")
+        result = await operation_repository.get_operation_by_identifier("op_stitch_001")
 
         assert result is not None
         assert result.name == "Sleeve Stitching"
@@ -54,14 +54,14 @@ class TestOperationRepositoryUnit:
 
     @pytest.mark.asyncio
     @patch("app.models.operation.Operation.find_one", new_callable=AsyncMock)
-    async def test_get_operation_by_name_and_department(
+    async def test_get_operation_by_name_and_article(
         self, mock_find_one, sample_operation_document
     ):
         mock_find_one.return_value = sample_operation_document
 
-        dept_id = PydanticObjectId("60c72b2f9b1d8b2a3c8e4f99")
-        result = await operation_repository.get_operation_by_name_and_department(
-            "Sleeve Stitching", dept_id
+        article_id = PydanticObjectId("60c72b2f9b1d8b2a3c8e4f99")
+        result = await operation_repository.get_operation_by_name_and_article(
+            "Sleeve Stitching", article_id
         )
 
         assert result is not None

@@ -60,7 +60,7 @@ async def get_articles(
     "/{article_id}",
     response_model=BaseResponse[ArticleResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get article details with routing and piece rates by public ID",
+    summary="Get article details by public ID",
 )
 async def get_article_by_id(
     request: Request,
@@ -77,7 +77,7 @@ async def get_article_by_id(
     "/{article_id}",
     response_model=BaseResponse[ArticleResponse],
     status_code=status.HTTP_200_OK,
-    summary="Update article details and routing by public ID",
+    summary="Update article details by public ID",
 )
 async def update_article(
     request: Request,

@@ -2,17 +2,8 @@ import base64
 import io
 from datetime import datetime, timezone
 
-from app.models.department import Department
-from app.repository.v1.worker_repository import worker_repository
-from app.schemas.index import PoliceVerificationStatus, WorkerStatus
-from app.schemas.v1.worker import WorkerExportPdfResponse
-
-# 1. Import settings service for company details
-from app.services.v1.admin.settings_service import settings_service
-from beanie import PydanticObjectId
+from beanie.operators import In
 from fastapi import HTTPException, status
-
-# 2. ReportLab imports for PDF generation
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -25,6 +16,13 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+
+from app.models.department import Department
+from app.repository.v1.department_repository import department_repository
+from app.repository.v1.worker_repository import worker_repository
+from app.schemas.index import PoliceVerificationStatus, WorkerStatus
+from app.schemas.v1.worker import WorkerExportPdfResponse, format_display_id
+from app.services.v1.admin.settings_service import settings_service
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -51,7 +49,6 @@ class NumberedCanvas(canvas.Canvas):
         self.setFont("Helvetica", 8)
         self.setFillColor(colors.HexColor("#64748b"))
         
-        # Footer line & text
         page_w, _ = landscape(A4)
         footer_text = f"Page {self._pageNumber} of {page_count}"
         self.drawRightString(page_w - 36, 20, footer_text)
@@ -67,28 +64,27 @@ class WorkerPDFService:
     async def export_workers_pdf(
         self,
         status_filter: WorkerStatus | None = None,
-        department_id: str | None = None,
+        department_public_id: str | None = None,
         police_verification: PoliceVerificationStatus | None = None,
         search: str | None = None,
     ) -> WorkerExportPdfResponse:
-        # 1. Fetch system settings for company name
         company_settings = await settings_service.get_system_settings()
         company_name = company_settings.company_name or "Askari Garments"
 
-        # 2. Parse department filter
-        parsed_dept_id = None
-        if department_id:
-            if not PydanticObjectId.is_valid(department_id):
+        # Resolve department by public ID
+        dept_oid = None
+        if department_public_id:
+            dept = await department_repository.get_department_by_public_id(department_public_id)
+            if not dept:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid department ID format.",
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Department '{department_public_id}' not found.",
                 )
-            parsed_dept_id = PydanticObjectId(department_id)
+            dept_oid = dept.id
 
-        # 3. Retrieve filtered workers and map department names
         workers = await worker_repository.get_all_workers_filtered(
             status=status_filter,
-            department_id=parsed_dept_id,
+            department_id=dept_oid,
             police_verification=police_verification,
             search=search,
         )
@@ -96,10 +92,9 @@ class WorkerPDFService:
         dept_ids = list({w.department_id for w in workers if w.department_id})
         dept_map: dict[str, str] = {}
         if dept_ids:
-            departments = await Department.find({"_id": {"$in": dept_ids}}).to_list()
+            departments = await Department.find(In(Department.id, dept_ids)).to_list()
             dept_map = {str(d.id): d.name for d in departments}
 
-        # 4. Build PDF document in buffer
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(
             buffer,
@@ -202,7 +197,7 @@ class WorkerPDFService:
         headers = [
             Paragraph("#", th_style),
             Paragraph("Full Name", th_style),
-            Paragraph("CNIC", th_style),
+            Paragraph("CNIC / ID", th_style),
             Paragraph("Department", th_style),
             Paragraph("Designation / Skill", th_style),
             Paragraph("Joining Date", th_style),
@@ -227,7 +222,7 @@ class WorkerPDFService:
                     [
                         Paragraph(str(idx), td_mono),
                         Paragraph(w.name, td_style),
-                        Paragraph(w.cnic, td_mono),
+                        Paragraph(format_display_id(w.cnic), td_mono),
                         Paragraph(dept_name, td_style),
                         Paragraph(skill, td_style),
                         Paragraph(doj, td_style),
@@ -265,11 +260,11 @@ class WorkerPDFService:
 
         filename = f"workers_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.pdf"
 
-        # 5. Return standardized schema payload
         return WorkerExportPdfResponse(
             filename=filename,
             contentType="application/pdf",
             fileBase64=base64.b64encode(pdf_bytes).decode("utf-8"),
         )
+
 
 worker_pdf_service = WorkerPDFService()

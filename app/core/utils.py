@@ -26,6 +26,15 @@ def get_current_time():
     return datetime.now(UTC)
 
 
+def ensure_utc(dt: datetime | None) -> datetime:
+    """Ensures a datetime is timezone-aware (UTC)."""
+    if dt is None:
+        return get_current_time()
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt
+
+
 def generate_public_id(prefix: str, length: int = 21) -> str:
     """
     Generates a cryptographically secure, Stripe-style public ID.

@@ -1,8 +1,9 @@
 import io
+import re
+from datetime import date
 from typing import Any
 
 import pandas as pd
-from beanie import PydanticObjectId
 from beanie.operators import In
 from fastapi import HTTPException, UploadFile, status
 
@@ -20,6 +21,8 @@ from app.schemas.v1.worker import (
     WorkerListResponse,
     WorkerResponse,
     WorkerUpdateRequest,
+    format_display_id,
+    sanitize_id_string,
 )
 
 
@@ -34,15 +37,22 @@ class WorkerService:
             )
         return worker
 
-    def _to_response(self, worker: Worker, department_name: str | None = None) -> WorkerResponse:
+    def _to_response(
+        self,
+        worker: Worker,
+        department_public_id: str = "",
+        department_name: str | None = None,
+    ) -> WorkerResponse:
         return WorkerResponse(
             worker_public_id=worker.worker_public_id,
             name=worker.name,
             cnic=worker.cnic,
+            formatted_cnic=format_display_id(worker.cnic),
+            is_foreign=worker.is_foreign,
             date_of_joining=worker.date_of_joining,
             date_of_birth=worker.date_of_birth,
             father_husband_name=worker.father_husband_name,
-            department_id=str(worker.department_id),
+            department_public_id=department_public_id,
             department_name=department_name,
             skill=worker.skill,
             contact_number=worker.contact_number,
@@ -55,27 +65,31 @@ class WorkerService:
         )
 
     async def create_worker(self, payload: WorkerCreateRequest) -> WorkerResponse:
+        # Check duplicate CNIC
         existing_cnic = await worker_repository.get_worker_by_cnic(payload.cnic)
         if existing_cnic:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Worker with CNIC '{payload.cnic}' already exists.",
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Worker with ID/CNIC '{format_display_id(payload.cnic)}' already exists.",
             )
 
-        department = await department_repository.get_department_by_id(payload.department_id)
+        # Lookup department by its Public ID
+        department = await department_repository.get_department_by_public_id(payload.department_public_id)
         if not department:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Department with ID '{payload.department_id}' does not exist.",
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Department '{payload.department_public_id}' does not exist.",
             )
 
+        # Save worker with MongoDB ObjectId relation only
         worker = Worker(
-            name=payload.name,
+            name=payload.name.strip(),
             cnic=payload.cnic,
+            is_foreign=payload.is_foreign,
             date_of_joining=payload.date_of_joining,
             date_of_birth=payload.date_of_birth,
             father_husband_name=payload.father_husband_name,
-            department_id=payload.department_id,
+            department_id=department.id,  # Storing Mongo ObjectId
             skill=payload.skill,
             contact_number=payload.contact_number,
             gender=payload.gender,
@@ -85,40 +99,61 @@ class WorkerService:
         )
 
         saved = await worker_repository.create_worker(worker)
-        return self._to_response(saved)
+        return self._to_response(
+            saved,
+            department_public_id=department.department_public_id,
+            department_name=department.name,
+        )
 
     async def create_workers_batch(
         self, payload: WorkerBatchCreateRequest
     ) -> WorkerBatchResponse:
         batch_cnics = [item.cnic for item in payload.workers]
 
-        # 1. Single database query to check existing duplicates
+        # 1. Batch check existing CNICs
         existing_workers = await Worker.find(In(Worker.cnic, batch_cnics)).to_list()
         existing_cnics = {w.cnic for w in existing_workers}
+
+        # 2. Batch validate department public IDs
+        dept_public_ids = list({item.department_public_id for item in payload.workers})
+        departments = await department_repository.get_departments_by_public_ids(dept_public_ids)
+        dept_map = {d.department_public_id: d for d in departments}
 
         to_insert: list[Worker] = []
         skipped: list[SkippedWorkerRecord] = []
         seen_in_batch: set[str] = set()
 
         for item in payload.workers:
-            # Check DB duplicates
-            if item.cnic in existing_cnics:
+            # Validate department
+            dept = dept_map.get(item.department_public_id)
+            if not dept:
                 skipped.append(
                     SkippedWorkerRecord(
-                        cnic=item.cnic,
+                        cnic=format_display_id(item.cnic),
                         name=item.name,
-                        reason="CNIC already registered in system.",
+                        reason=f"Department '{item.department_public_id}' does not exist.",
                     )
                 )
                 continue
 
-            # Check intra-payload duplicates
+            # Check DB duplicates
+            if item.cnic in existing_cnics:
+                skipped.append(
+                    SkippedWorkerRecord(
+                        cnic=format_display_id(item.cnic),
+                        name=item.name,
+                        reason="ID/CNIC already registered in system.",
+                    )
+                )
+                continue
+
+            # Check duplicates within batch payload
             if item.cnic in seen_in_batch:
                 skipped.append(
                     SkippedWorkerRecord(
-                        cnic=item.cnic,
+                        cnic=format_display_id(item.cnic),
                         name=item.name,
-                        reason="Duplicate CNIC within import file.",
+                        reason="Duplicate ID/CNIC within import payload.",
                     )
                 )
                 continue
@@ -126,10 +161,11 @@ class WorkerService:
             seen_in_batch.add(item.cnic)
 
             worker_doc = Worker(
-                name=item.name,
+                name=item.name.strip(),
                 cnic=item.cnic,
+                is_foreign=item.is_foreign,
                 date_of_joining=item.date_of_joining,
-                department_id=item.department_id,
+                department_id=dept.id,  # Mongo ObjectId relation
                 date_of_birth=item.date_of_birth,
                 father_husband_name=item.father_husband_name,
                 skill=item.skill,
@@ -141,7 +177,6 @@ class WorkerService:
             )
             to_insert.append(worker_doc)
 
-        # 2. Bulk insert verified documents
         if to_insert:
             await Worker.insert_many(to_insert)
 
@@ -152,111 +187,10 @@ class WorkerService:
             skippedRecords=skipped,
         )
 
-    async def bulk_upload_workers(self, file: UploadFile) -> dict[str, Any]:
-        # 1. Validate file extension
-        if not file.filename.endswith(('.xlsx', '.xls')):
-            raise HTTPException(status_code=400, detail="Only Excel files (.xlsx, .xls) are allowed.")
-
-        # 2. Read Excel into Pandas DataFrame
-        try:
-            contents = await file.read()
-            df = pd.read_excel(io.BytesIO(contents), dtype=str) # Read everything as strings
-        except Exception:
-            raise HTTPException(status_code=400, detail="Unable to parse the Excel file. It may be corrupted.")
-
-        # Strip whitespace and handle NaNs
-        df = df.fillna("")
-        df = df.map(lambda x: x.strip() if isinstance(x, str) else x)
-
-        expected_columns = {"Name", "CNIC", "Department"}
-        if not expected_columns.issubset(df.columns):
-            raise HTTPException(
-                status_code=400, 
-                detail=f"Missing required columns. Expected: {', '.join(expected_columns)}"
-            )
-
-        # 3. Bulk Pre-fetch to avoid N+1 queries
-        all_departments = await department_repository.get_all_departments()
-        # Map lowercased department names to their ObjectIds for fuzzy matching
-        dept_map = {d.name.lower(): d.id for d in all_departments}
-
-        # Fetch all existing CNICs
-        existing_workers = await worker_repository.get_all_workers()
-        existing_cnics = {w.cnic for w in existing_workers if w.cnic}
-
-        # 4. In-Memory Validation Loop
-        errors: list[dict[str, Any]] = []
-        valid_workers: list[Worker] = []
-        seen_cnics_in_file = set()
-
-        # iterrows() index starts at 0, Excel data rows usually start at row 2 (after headers)
-        for index, row in df.iterrows():
-            row_num = index + 2  
-            name = row.get("Name", "")
-            cnic = row.get("CNIC", "")
-            dept_name = row.get("Department", "")
-
-            # Required fields
-            if not name:
-                errors.append({"row": row_num, "error": "Name is missing."})
-                continue
-            if not cnic:
-                errors.append({"row": row_num, "error": "CNIC is missing."})
-                continue
-            if not dept_name:
-                errors.append({"row": row_num, "error": "Department is missing."})
-                continue
-
-            # CNIC validation (Basic length check example)
-            if len(cnic) < 13:
-                errors.append({"row": row_num, "error": f"Invalid CNIC format: {cnic}"})
-                continue
-
-            # Check Duplicates in DB
-            if cnic in existing_cnics:
-                errors.append({"row": row_num, "error": f"CNIC {cnic} already exists in the system."})
-                continue
-
-            # Check Duplicates in the Excel file itself
-            if cnic in seen_cnics_in_file:
-                errors.append({"row": row_num, "error": f"Duplicate CNIC {cnic} found within the Excel file."})
-                continue
-            seen_cnics_in_file.add(cnic)
-
-            # Department Mapping
-            dept_id = dept_map.get(dept_name.lower())
-            if not dept_id:
-                errors.append({"row": row_num, "error": f"Department '{dept_name}' does not exist in the system."})
-                continue
-
-            valid_workers.append(Worker(
-                name=name,
-                cnic=cnic,
-                department_id=dept_id,
-                status=WorkerStatus.ACTIVE
-            ))
-
-        # 5. Commit or Reject
-        if errors:
-            # Raise 400 and pass the structured errors back to the frontend
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"message": "Validation failed.", "errors": errors}
-            )
-
-        # If we reach here, 100% of the rows are perfectly valid
-        if valid_workers:
-            await Worker.insert_many(valid_workers)
-
-        return {
-            "message": f"Successfully imported {len(valid_workers)} workers.",
-            "imported_count": len(valid_workers)
-        }
-
     async def get_workers(
         self,
         status_filter: WorkerStatus | None = None,
-        department_id: str | None = None,
+        department_public_id: str | None = None,
         police_verification: PoliceVerificationStatus | None = None,
         search: str | None = None,
         page: int = 1,
@@ -266,18 +200,17 @@ class WorkerService:
         limit = max(1, min(100, limit))
         skip = (page - 1) * limit
 
-        parsed_dept_id = None
-        if department_id:
-            if not PydanticObjectId.is_valid(department_id):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid department ID format.",
-                )
-            parsed_dept_id = PydanticObjectId(department_id)
+        # If filtered by departmentPublicId, resolve to MongoDB ObjectId for query
+        dept_oid = None
+        if department_public_id:
+            dept = await department_repository.get_department_by_public_id(department_public_id)
+            if not dept:
+                return WorkerListResponse(total=0, page=page, limit=limit, items=[])
+            dept_oid = dept.id
 
         items = await worker_repository.get_workers(
             status=status_filter,
-            department_id=parsed_dept_id,
+            department_id=dept_oid,
             police_verification=police_verification,
             search=search,
             skip=skip,
@@ -285,19 +218,17 @@ class WorkerService:
         )
         total = await worker_repository.count_workers(
             status=status_filter,
-            department_id=parsed_dept_id,
+            department_id=dept_oid,
             police_verification=police_verification,
             search=search,
         )
 
-        dept_map: dict[str, str] = {}
-        unique_dept_ids = list({item.department_id for item in items if item.department_id})
-
-        if unique_dept_ids:
-            departments = await Department.find(
-                {"_id": {"$in": unique_dept_ids}}
-            ).to_list()
-            dept_map = {str(dept.id): dept.name for dept in departments}
+        # Batch resolve department details using MongoDB ObjectIds
+        dept_ids = list({item.department_id for item in items if item.department_id})
+        dept_map: dict[Any, Department] = {}
+        if dept_ids:
+            departments = await department_repository.get_departments_by_ids(dept_ids)
+            dept_map = {d.id: d for d in departments}
 
         return WorkerListResponse(
             total=total,
@@ -306,43 +237,72 @@ class WorkerService:
             items=[
                 self._to_response(
                     item,
-                    department_name=dept_map.get(str(item.department_id)),
+                    department_public_id=dept_map[item.department_id].department_public_id
+                    if item.department_id in dept_map else "",
+                    department_name=dept_map[item.department_id].name
+                    if item.department_id in dept_map else None,
                 )
                 for item in items
             ],
         )
 
-    async def get_worker_by_id(self, worker_id: str) -> WorkerResponse:
-        worker = await self._get_worker_model(worker_id)
-        return self._to_response(worker)
+    async def get_worker_by_id(self, worker_identifier: str) -> WorkerResponse:
+        worker = await self._get_worker_model(worker_identifier)
+        dept = await department_repository.get_department_by_id(worker.department_id)
+        return self._to_response(
+            worker,
+            department_public_id=dept.department_public_id if dept else "",
+            department_name=dept.name if dept else None,
+        )
 
     async def update_worker(
         self,
-        worker_id: str,
+        worker_identifier: str,
         payload: WorkerUpdateRequest,
     ) -> WorkerResponse:
-        worker = await self._get_worker_model(worker_id)
+        worker = await self._get_worker_model(worker_identifier)
 
-        if payload.cnic and payload.cnic != worker.cnic:
-            existing_cnic = await worker_repository.get_worker_by_cnic(payload.cnic)
-            if existing_cnic and existing_cnic.worker_public_id != worker.worker_public_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Worker with CNIC '{payload.cnic}' already exists.",
-                )
-            worker.cnic = payload.cnic
+        # Validate ID/CNIC update
+        target_is_foreign = payload.is_foreign if payload.is_foreign is not None else worker.is_foreign
+        target_cnic = payload.cnic if payload.cnic is not None else worker.cnic
 
-        if payload.department_id and payload.department_id != worker.department_id:
-            dept = await department_repository.get_department_by_id(payload.department_id)
-            if not dept:
+        if payload.cnic is not None or payload.is_foreign is not None:
+            if not target_is_foreign:
+                if not (len(target_cnic) == 13 and target_cnic.isdigit()):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Pakistani CNIC must be exactly 13 digits.",
+                    )
+            else:
+                if not re.match(r"^[A-Z0-9]{5,30}$", target_cnic):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Foreign ID/Passport must be 5 to 30 alphanumeric characters.",
+                    )
+
+            if target_cnic != worker.cnic:
+                existing_cnic = await worker_repository.get_worker_by_cnic(target_cnic)
+                if existing_cnic and existing_cnic.worker_public_id != worker.worker_public_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Worker with ID '{format_display_id(target_cnic)}' already exists.",
+                    )
+                worker.cnic = target_cnic
+
+            worker.is_foreign = target_is_foreign
+
+        # Department update by Public ID -> save MongoDB ObjectId
+        if payload.department_public_id:
+            dept = await department_repository.get_department_by_public_id(payload.department_public_id)
+            if not dept or dept.id is None:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Department with ID '{payload.department_id}' does not exist.",
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Department '{payload.department_public_id}' does not exist.",
                 )
-            worker.department_id = payload.department_id
+            worker.department_id = dept.id
 
         if payload.name is not None:
-            worker.name = payload.name
+            worker.name = payload.name.strip()
         if payload.date_of_joining is not None:
             worker.date_of_joining = payload.date_of_joining
         if payload.date_of_birth is not None:
@@ -365,10 +325,15 @@ class WorkerService:
         worker.updated_at = get_current_time()
         updated_worker = await worker_repository.update_worker(worker)
 
-        return self._to_response(updated_worker)
+        dept = await department_repository.get_department_by_id(updated_worker.department_id)
+        return self._to_response(
+            updated_worker,
+            department_public_id=dept.department_public_id if dept else "",
+            department_name=dept.name if dept else None,
+        )
 
-    async def delete_worker(self, worker_id: str) -> dict[str, str]:
-        worker = await self._get_worker_model(worker_id)
+    async def delete_worker(self, worker_identifier: str) -> dict[str, str]:
+        worker = await self._get_worker_model(worker_identifier)
         await worker_repository.delete_worker(worker)
         return {"message": f"Worker '{worker.name}' deleted successfully."}
 

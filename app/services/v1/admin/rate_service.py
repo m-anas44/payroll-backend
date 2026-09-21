@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
-from app.core.utils import get_current_time
+from app.core.utils import get_current_time, ensure_utc
 from app.models.article import Article
 from app.models.operation import Operation
 from app.models.rate import Rate
@@ -23,38 +23,46 @@ from app.schemas.v1.rate import (
 class RateService:
 
     async def create_or_revise_rate(self, payload: RateCreateRequest) -> RateResponse:
-        article = await article_repository.get_article_by_identifier(payload.article_id)
-        if not article:
+        # 1. Resolve Article
+        article = await article_repository.get_article_by_identifier(payload.article_public_id)
+        if not article or not article.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Article '{payload.article_id}' does not exist.",
+                detail=f"Article '{payload.article_public_id}' does not exist.",
             )
 
-        operation = await operation_repository.get_operation_by_identifier(payload.operation_id)
-        if not operation:
+        # 2. Resolve Operation
+        operation = await operation_repository.get_operation_by_identifier(payload.operation_public_id)
+        if not operation or not operation.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Operation '{payload.operation_id}' does not exist.",
+                detail=f"Operation '{payload.operation_public_id}' does not exist.",
             )
 
-        effective_start = payload.effective_from or get_current_time()
+        # 3. Integrity Check: Ensure Operation belongs to Article
+        if operation.article_id != article.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Operation '{operation.name}' does not belong to article '{article.article_number}'.",
+            )
 
-        # Supersede any currently active rate for this (article, operation) pair
+        effective_start = ensure_utc(payload.effective_from)
+
+        # 4. Supersede active rate if one exists
         previous_rate = await rate_repository.get_active_rate_for_article_operation(
             article_id=article.id,
             operation_id=operation.id,
         )
 
         if previous_rate:
-            close_date = effective_start
-            if close_date < previous_rate.effective_from:
-                close_date = previous_rate.effective_from
-
+            prev_effective_from = ensure_utc(previous_rate.effective_from)
+            close_date = max(effective_start, prev_effective_from)
             previous_rate.effective_to = close_date
             previous_rate.status = RateStatus.SUPERSEDED
             previous_rate.updated_at = get_current_time()
             await rate_repository.update_rate(previous_rate)
 
+        # 5. Insert new rate with Mongo ObjectIds
         new_rate = Rate(
             article_id=article.id,
             operation_id=operation.id,
@@ -80,12 +88,22 @@ class RateService:
                 detail="Only active rates without an expiration date can be revised.",
             )
 
-        effective_start = payload.effective_from or get_current_time()
+        effective_start = ensure_utc(payload.effective_from)
+        rate_effective_from = ensure_utc(rate.effective_from)
+
+        if effective_start < rate_effective_from:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="New effective date cannot be earlier than the current rate's start date.",
+            )
+
+        # Supersede current rate
         rate.effective_to = effective_start
         rate.status = RateStatus.SUPERSEDED
         rate.updated_at = get_current_time()
         await rate_repository.update_rate(rate)
 
+        # Create revised rate record
         new_rate = Rate(
             article_id=rate.article_id,
             operation_id=rate.operation_id,
@@ -96,14 +114,20 @@ class RateService:
         )
         saved = await rate_repository.create_rate(new_rate)
 
-        article = await article_repository.get_article_by_id(saved.article_id)
-        operation = await operation_repository.get_operation_by_id(str(saved.operation_id))
+        article = await article_repository.get_article_by_identifier(str(saved.article_id))
+        operation = await operation_repository.get_operation_by_identifier(str(saved.operation_id))
+        if not article or not operation:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Associated article or operation not found.",
+            )
+
         return self._to_response(saved, article=article, operation=operation)
 
     async def get_rates(
         self,
-        article_id: str | None = None,
-        operation_id: str | None = None,
+        article_identifier: str,
+        operation_identifier: str | None = None,
         status_filter: RateStatus | None = None,
         page: int = 1,
         limit: int = 20,
@@ -112,29 +136,37 @@ class RateService:
         limit = max(1, min(100, limit))
         skip = (page - 1) * limit
 
-        art_oid: PydanticObjectId | None = None
-        if article_id:
-            art = await article_repository.get_article_by_identifier(article_id)
-            if not art:
-                return RateListResponse(total=0, page=page, limit=limit, items=[])
-            art_oid = art.id
+        # 1. Resolve Article
+        article = await article_repository.get_article_by_identifier(article_identifier)
+        if not article or not article.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Article '{article_identifier}' not found.",
+            )
 
+        # 2. Resolve Operation filter if specified
         op_oid: PydanticObjectId | None = None
-        if operation_id:
-            op = await operation_repository.get_operation_by_identifier(operation_id)
-            if not op:
+        if operation_identifier:
+            op = await operation_repository.get_operation_by_identifier(operation_identifier)
+            if not op or not op.id:
                 return RateListResponse(total=0, page=page, limit=limit, items=[])
+            if op.article_id != article.id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Operation '{op.name}' does not belong to article '{article.article_number}'.",
+                )
             op_oid = op.id
 
+        # 3. Query Rates directly for this article
         items = await rate_repository.get_rates(
-            article_id=art_oid,
+            article_id=article.id,
             operation_id=op_oid,
             status=status_filter,
             skip=skip,
             limit=limit,
         )
         total = await rate_repository.count_rates(
-            article_id=art_oid,
+            article_id=article.id,
             operation_id=op_oid,
             status=status_filter,
         )
@@ -142,22 +174,14 @@ class RateService:
         if not items:
             return RateListResponse(total=total, page=page, limit=limit, items=[])
 
-        # Batch prefetch associated articles and operations
-        art_ids = list({r.article_id for r in items})
-        op_ids = list({r.operation_id for r in items})
-
-        articles, operations = await asyncio.gather(
-            article_repository.get_articles_by_ids(art_ids),
-            operation_repository.get_operations_by_ids(op_ids),
-        )
-
-        art_map = {a.id: a for a in articles}
+        # 4. Fetch operations for this article once
+        operations = await operation_repository.get_operations_by_article(article.id)
         op_map = {o.id: o for o in operations}
 
         response_items = [
             self._to_response(
                 r,
-                article=art_map.get(r.article_id),
+                article=article,
                 operation=op_map.get(r.operation_id),
             )
             for r in items
@@ -172,22 +196,28 @@ class RateService:
 
     async def get_effective_rate(
         self,
-        article_id: str,
-        operation_id: str,
+        article_identifier: str,
+        operation_identifier: str,
         target_date: date | None = None,
     ) -> RateResponse:
-        article = await article_repository.get_article_by_identifier(article_id)
-        if not article:
+        article = await article_repository.get_article_by_identifier(article_identifier)
+        if not article or not article.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Article '{article_id}' does not exist.",
+                detail=f"Article '{article_identifier}' not found.",
             )
 
-        operation = await operation_repository.get_operation_by_identifier(operation_id)
-        if not operation:
+        operation = await operation_repository.get_operation_by_identifier(operation_identifier)
+        if not operation or not operation.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Operation '{operation_id}' does not exist.",
+                detail=f"Operation '{operation_identifier}' not found.",
+            )
+
+        if operation.article_id != article.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Operation '{operation.name}' does not belong to article '{article.article_number}'.",
             )
 
         lookup_dt = (
@@ -212,8 +242,16 @@ class RateService:
 
     async def get_rate_by_id(self, rate_identifier: str) -> RateResponse:
         rate = await self._get_rate_model(rate_identifier)
-        article = await article_repository.get_article_by_id(rate.article_id)
-        operation = await operation_repository.get_operation_by_id(str(rate.operation_id))
+        article_task = article_repository.get_article_by_identifier(str(rate.article_id))
+        operation_task = operation_repository.get_operation_by_identifier(str(rate.operation_id))
+
+        article, operation = await asyncio.gather(article_task, operation_task)
+        if not article or not operation:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Associated article or operation for this rate was not found.",
+            )
+
         return self._to_response(rate, article=article, operation=operation)
 
     async def delete_rate(self, rate_identifier: str) -> dict[str, str]:
@@ -230,18 +268,18 @@ class RateService:
             )
         return rate
 
+    @staticmethod
     def _to_response(
-        self,
         rate: Rate,
-        article: Article | None = None,
+        article: Article,
         operation: Operation | None = None,
     ) -> RateResponse:
         return RateResponse(
             rate_public_id=rate.rate_public_id,
-            article_id=article.article_public_id if article else str(rate.article_id),
-            article_number=article.article_number if article else None,
-            operation_id=operation.operation_public_id if operation else str(rate.operation_id),
-            operation_name=operation.name if operation else None,
+            article_public_id=article.article_public_id,
+            article_number=article.article_number,
+            operation_public_id=operation.operation_public_id if operation else "",
+            operation_name=operation.name if operation else "",
             operation_code=operation.code if operation else None,
             amount=rate.amount,
             effective_from=rate.effective_from,

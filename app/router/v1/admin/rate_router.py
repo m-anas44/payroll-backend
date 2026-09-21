@@ -1,5 +1,3 @@
-# app/api/v1/endpoints/admin/rate_router.py
-
 from datetime import date
 from typing import Annotated
 
@@ -17,7 +15,7 @@ from app.schemas.v1.rate import (
 )
 from app.services.v1.admin.rate_service import rate_service
 
-router = APIRouter(prefix="/rates") 
+router = APIRouter(prefix="/rates", tags=["Rates"])
 
 
 @router.post(
@@ -43,18 +41,18 @@ async def create_or_revise_rate(
     "",
     response_model=BaseResponse[RateListResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get paginated list of rates with optional article and operation filters",
+    summary="Get paginated list of rates for an article",
 )
 async def get_rates(
     request: Request,
     current_user: CurrentAdminUser,
     article_id: Annotated[
-        str | None,
-        Query(alias="articleId", description="Filter by article ID or public ID"),
-    ] = None,
+        str,
+        Query(alias="articleId", description="Article public ID"),
+    ],
     operation_id: Annotated[
         str | None,
-        Query(alias="operationId", description="Filter by operation ID or public ID"),
+        Query(alias="operationId", description="Filter by operation public ID"),
     ] = None,
     status_filter: Annotated[
         RateStatus | None,
@@ -70,8 +68,8 @@ async def get_rates(
     ] = 20,
 ) -> BaseResponse[RateListResponse]:
     result = await rate_service.get_rates(
-        article_id=article_id,
-        operation_id=operation_id,
+        article_identifier=article_id,
+        operation_identifier=operation_id,
         status_filter=status_filter,
         page=page,
         limit=limit,
@@ -87,18 +85,18 @@ async def get_rates(
     "/history",
     response_model=BaseResponse[RateListResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get superseded rate revision history logs",
+    summary="Get superseded rate revision history logs for an article",
 )
 async def get_rate_history(
     request: Request,
     current_user: CurrentAdminUser,
     article_id: Annotated[
-        str | None,
-        Query(alias="articleId", description="Filter by article ID or public ID"),
-    ] = None,
+        str,
+        Query(alias="articleId", description="Article public ID"),
+    ],
     operation_id: Annotated[
         str | None,
-        Query(alias="operationId", description="Filter by operation ID or public ID"),
+        Query(alias="operationId", description="Filter by operation public ID"),
     ] = None,
     page: Annotated[
         int,
@@ -110,8 +108,8 @@ async def get_rate_history(
     ] = 10,
 ) -> BaseResponse[RateListResponse]:
     result = await rate_service.get_rates(
-        article_id=article_id,
-        operation_id=operation_id,
+        article_identifier=article_id,
+        operation_identifier=operation_id,
         status_filter=RateStatus.SUPERSEDED,
         page=page,
         limit=limit,
@@ -134,11 +132,11 @@ async def get_effective_rate(
     current_user: CurrentAdminUser,
     article_id: Annotated[
         str,
-        Query(alias="articleId", description="Article ID or public ID"),
+        Query(alias="articleId", description="Article public ID"),
     ],
     operation_id: Annotated[
         str,
-        Query(alias="operationId", description="Operation ID or public ID"),
+        Query(alias="operationId", description="Operation public ID"),
     ],
     target_date: Annotated[
         date | None,
@@ -146,8 +144,8 @@ async def get_effective_rate(
     ] = None,
 ) -> BaseResponse[RateResponse]:
     result = await rate_service.get_effective_rate(
-        article_id=article_id,
-        operation_id=operation_id,
+        article_identifier=article_id,
+        operation_identifier=operation_id,
         target_date=target_date,
     )
     return create_response(

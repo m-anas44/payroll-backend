@@ -1,8 +1,9 @@
+import re
 from datetime import date
 from typing import ClassVar
 
 from beanie import PydanticObjectId
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 from pymongo import IndexModel
 
 from app.core.utils import generate_public_id
@@ -26,10 +27,16 @@ class Worker(Base):
         max_length=150,
     )
 
+    # Stored clean without symbols/dashes
     cnic: str = Field(
         ...,
         min_length=5,
         max_length=30,
+    )
+
+    is_foreign: bool = Field(
+        default=False,
+        alias="isForeign",
     )
 
     date_of_joining: date = Field(
@@ -82,6 +89,26 @@ class Worker(Base):
         default=WorkerStatus.ACTIVE,
     )
 
+    @model_validator(mode="after")
+    def validate_worker_identification(self) -> "Worker":
+        cleaned = re.sub(r"[-\s/.]", "", self.cnic.strip()).upper()
+
+        if not self.is_foreign:
+            # Domestic worker: Strict 13-digit Pakistani CNIC rule
+            if not (len(cleaned) == 13 and cleaned.isdigit()):
+                raise ValueError(
+                    f"Invalid Pakistani CNIC '{self.cnic}'. Domestic worker CNIC must be exactly 13 digits."
+                )
+        else:
+            # Foreign worker: Universal Passport / Foreign ID
+            if not re.match(r"^[A-Z0-9]{5,30}$", cleaned):
+                raise ValueError(
+                    f"Invalid foreign identification '{self.cnic}'. Must be 5 to 30 alphanumeric characters."
+                )
+
+        self.cnic = cleaned
+        return self
+
     class Settings:
         name = "workers"
         keep_nulls = False
@@ -96,7 +123,7 @@ class Worker(Base):
                 unique=True,
             ),
             IndexModel(
-                [("departmentId", 1)],
+                [("departmentId", 1), ("status", 1)],
             ),
             IndexModel(
                 [("status", 1)],
@@ -107,6 +134,7 @@ class Worker(Base):
         ]
 
     model_config = ConfigDict(
+        populate_by_name=True,
         validate_by_name=True,
         validate_by_alias=True,
         arbitrary_types_allowed=True,

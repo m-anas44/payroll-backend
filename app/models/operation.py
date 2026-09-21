@@ -30,10 +30,14 @@ class Operation(Base):
         keep_nulls = False
         indexes: ClassVar[list[IndexModel]] = [
             IndexModel([("operationPublicId", 1)], unique=True),
-            IndexModel([("articleId", 1)], unique=True, sparse=True),
-            IndexModel([("code", 1)], unique=True, sparse=True),
+            IndexModel([("articleId", 1)]),
+            IndexModel([("articleId", 1), ("name", 1)], unique=True),
+            IndexModel(
+                [("articleId", 1), ("code", 1)],
+                unique=True,
+                partialFilterExpression={"code": {"$type": "string"}},
+            ),
             IndexModel([("departmentId", 1)]),
-            IndexModel([("departmentId", 1), ("name", 1)], unique=True),
             IndexModel([("status", 1)]),
         ]
 

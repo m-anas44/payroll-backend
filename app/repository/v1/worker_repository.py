@@ -1,3 +1,4 @@
+import re
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
 from beanie.operators import In, Or, RegEx
@@ -15,21 +16,15 @@ class WorkerRepository:
         return await Worker.find_one(Worker.worker_public_id == public_id)
 
     async def get_worker_by_identifier(self, identifier: str) -> Worker | None:
-        """Finds a worker by worker_public_id or MongoDB ObjectId."""
         worker = await Worker.find_one(Worker.worker_public_id == identifier)
         if not worker and PydanticObjectId.is_valid(identifier):
             worker = await Worker.get(PydanticObjectId(identifier))
         return worker
 
-    async def get_workers_by_identifiers(
-        self, identifiers: list[str]
-    ) -> list[Worker]:
-        """Resolves workers by either public IDs or ObjectIds."""
+    async def get_workers_by_identifiers(self, identifiers: list[str]) -> list[Worker]:
         if not identifiers:
             return []
-        valid_oids = [
-            PydanticObjectId(i) for i in identifiers if PydanticObjectId.is_valid(i)
-        ]
+        valid_oids = [PydanticObjectId(i) for i in identifiers if PydanticObjectId.is_valid(i)]
         return await Worker.find(
             Or(
                 In(Worker.worker_public_id, identifiers),
@@ -46,7 +41,8 @@ class WorkerRepository:
         return await Worker.find(In(Worker.id, ids)).to_list()
 
     async def get_worker_by_cnic(self, cnic: str) -> Worker | None:
-        return await Worker.find_one(Worker.cnic == cnic)
+        clean_cnic = re.sub(r"[-\s/]", "", cnic.strip()).upper()
+        return await Worker.find_one(Worker.cnic == clean_cnic)
 
     async def get_workers(
         self,
@@ -63,7 +59,7 @@ class WorkerRepository:
             police_verification=police_verification,
             search=search,
         )
-        return await query.skip(skip).limit(limit).sort("-createdAt").to_list()
+        return await query.skip(skip).limit(limit).sort("-created_at").to_list()
 
     async def get_all_workers_filtered(
         self,
@@ -78,7 +74,7 @@ class WorkerRepository:
             police_verification=police_verification,
             search=search,
         )
-        return await query.sort("-createdAt").to_list()
+        return await query.sort("-created_at").to_list()
 
     async def count_workers(
         self,
@@ -120,20 +116,24 @@ class WorkerRepository:
             conditions.append(Worker.police_verification == police_verification)
 
         if search and search.strip():
-            s = search.strip()
-            conditions.append(
-                Or(
-                    RegEx(Worker.name, s, "i"),
-                    RegEx(Worker.cnic, s, "i"),
-                    RegEx(Worker.worker_public_id, s, "i"),
-                    RegEx(Worker.contact_number, s, "i"),
-                    RegEx(Worker.skill, s, "i"),
-                )
-            )
+            raw_search = search.strip()
+            escaped_search = re.escape(raw_search)
+            clean_search = re.sub(r"[-\s/]", "", raw_search).upper()
 
-        if conditions:
-            return Worker.find(*conditions)
-        return Worker.find_all()
+            search_conditions = [
+                RegEx(Worker.name, escaped_search, "i"),
+                RegEx(Worker.contact_number, escaped_search, "i"),
+                RegEx(Worker.skill, escaped_search, "i"),
+            ]
+            # Match CNIC against both normalized search and raw search
+            if clean_search:
+                search_conditions.append(RegEx(Worker.cnic, re.escape(clean_search), "i"))
+            else:
+                search_conditions.append(RegEx(Worker.cnic, escaped_search, "i"))
+
+            conditions.append(Or(*search_conditions))
+
+        return Worker.find(*conditions) if conditions else Worker.find_all()
 
 
 worker_repository = WorkerRepository()

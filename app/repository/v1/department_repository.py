@@ -1,3 +1,4 @@
+import re
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
 from beanie.operators import In, Or, RegEx
@@ -18,7 +19,7 @@ class DepartmentRepository:
             conditions.append(Department.status == status)
 
         if search and search.strip():
-            search_regex = search.strip()
+            search_regex = re.escape(search.strip())
             conditions.append(
                 Or(
                     RegEx(Department.name, search_regex, "i"),
@@ -34,18 +35,25 @@ class DepartmentRepository:
     async def create_department(self, department: Department) -> Department:
         return await department.insert()
 
+    async def get_all_departments(self) -> list[Department]:
+        """Resolves: Object of type 'DepartmentRepository' has no attribute 'get_all_departments'"""
+        return await Department.find_all().to_list()
+
     async def get_department_by_public_id(self, public_id: str) -> Department | None:
         return await Department.find_one(Department.department_public_id == public_id)
 
     async def get_department_by_identifier(self, identifier: str) -> Department | None:
-        """Finds a department by department_public_id or MongoDB ObjectId."""
         dept = await Department.find_one(Department.department_public_id == identifier)
         if not dept and PydanticObjectId.is_valid(identifier):
             dept = await Department.get(PydanticObjectId(identifier))
         return dept
 
+    async def get_departments_by_public_ids(self, public_ids: list[str]) -> list[Department]:
+        if not public_ids:
+            return []
+        return await Department.find(In(Department.department_public_id, public_ids)).to_list()
+
     async def get_departments_by_identifiers(self, identifiers: list[str]) -> list[Department]:
-        """Resolves departments by either public IDs or ObjectIds."""
         if not identifiers:
             return []
         valid_oids = [

@@ -55,7 +55,6 @@ class ArticleRepository:
                 Or(
                     RegEx(Article.article_number, s, "i"),
                     RegEx(Article.name, s, "i"),
-                    RegEx(Article.article_public_id, s, "i"),
                 )
             )
         return Article.find_all()
