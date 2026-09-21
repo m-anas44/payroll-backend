@@ -22,6 +22,14 @@ class RateRepository:
             rate = await Rate.get(PydanticObjectId(identifier))
         return rate
 
+    async def get_rate_by_id(self, rate_id: PydanticObjectId) -> Rate | None:
+        return await Rate.get(rate_id)
+
+    async def get_rates_by_ids(self, ids: list[PydanticObjectId]) -> list[Rate]:
+        if not ids:
+            return []
+        return await Rate.find(In(Rate.id, ids)).to_list()
+
     async def get_active_rate_for_article_operation(
         self,
         article_id: PydanticObjectId,

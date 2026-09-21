@@ -2,7 +2,7 @@ import re
 
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
-from beanie.operators import Or, RegEx
+from beanie.operators import In, Or, RegEx
 
 from app.models.operation import Operation
 
@@ -11,11 +11,22 @@ class OperationRepository:
     async def create_operation(self, operation: Operation) -> Operation:
         return await operation.insert()
 
+    async def get_operation_by_id(self, operation_id: PydanticObjectId) -> Operation | None:
+        return await Operation.get(operation_id)
+
+    async def get_operations_by_ids(self, ids: list[PydanticObjectId]) -> list[Operation]:
+        if not ids:
+            return []
+        return await Operation.find(In(Operation.id, ids)).to_list()
+
     async def get_operations_by_article(
         self, article_id: PydanticObjectId
     ) -> list[Operation]:
         """Fetch all operations belonging to a specific article."""
         return await Operation.find(Operation.article_id == article_id).to_list()
+
+    async def get_operation_by_public_id(self, public_id: str) -> Operation | None:
+        return await Operation.find_one(Operation.operation_public_id == public_id)
 
     async def get_operation_by_identifier(self, identifier: str) -> Operation | None:
         """Finds operation by operation_public_id or BSON ObjectId."""
@@ -25,6 +36,17 @@ class OperationRepository:
         if not operation and PydanticObjectId.is_valid(identifier):
             operation = await Operation.get(PydanticObjectId(identifier))
         return operation
+
+    async def get_operations_by_identifiers(self, identifiers: list[str]) -> list[Operation]:
+        if not identifiers:
+            return []
+        valid_oids = [PydanticObjectId(i) for i in identifiers if PydanticObjectId.is_valid(i)]
+        return await Operation.find(
+            Or(
+                In(Operation.operation_public_id, identifiers),
+                In(Operation.id, valid_oids),
+            )
+        ).to_list()
 
     async def get_operation_by_name_and_article(
         self, name: str, article_id: PydanticObjectId

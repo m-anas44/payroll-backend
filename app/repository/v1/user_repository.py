@@ -1,4 +1,5 @@
 from beanie import PydanticObjectId
+from beanie.operators import In
 
 from app.models.user import User
 from app.schemas.index import UserRole
@@ -11,6 +12,11 @@ class UserRepository:
 
     async def get_user_by_id(self, user_id: PydanticObjectId) -> User | None:
         return await User.get(user_id)
+
+    async def get_users_by_ids(self, ids: list[PydanticObjectId]) -> list[User]:
+        if not ids:
+            return []
+        return await User.find(In(User.id, ids)).to_list()
 
     async def get_user_by_email(self, email: str) -> User | None:
         return await User.find_one(User.email == email.lower())

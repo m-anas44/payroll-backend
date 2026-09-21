@@ -64,19 +64,21 @@ class TestPayrollServiceLogic:
     @pytest.mark.asyncio
     @patch("app.services.v1.admin.payroll_service.department_repository.get_department_by_id")
     @patch("app.services.v1.admin.payroll_service.worker_repository.get_worker_by_id")
+    @patch("app.services.v1.admin.payroll_service.worker_repository.get_worker_by_identifier")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.update_payroll")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_items")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.save_payroll_item")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_item_by_worker")
-    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_id")
+    @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_identifier")
     async def test_update_payroll_adjustment_applies_audited_formula(
         self,
         mock_get_p,
-        mock_get_item,
+        mock_get_item_by_worker,
         mock_save_item,
         mock_get_items,
         mock_update_p,
-        mock_get_worker,
+        mock_get_worker_by_ident,
+        mock_get_worker_by_id,
         mock_get_dept,
     ):
         payroll_id = PydanticObjectId()
@@ -84,10 +86,13 @@ class TestPayrollServiceLogic:
 
         mock_p = MagicMock()
         mock_p.id = payroll_id
+        mock_p.payroll_public_id = "prl_test123"
         mock_p.status = PayrollStatus.DRAFT
         mock_get_p.return_value = mock_p
 
         mock_item = PayrollItem(
+            id=PydanticObjectId(),
+            payroll_item_public_id="pri_test123",
             payroll_id=payroll_id,
             worker_id=worker_id,
             department_id=PydanticObjectId(),
@@ -100,16 +105,17 @@ class TestPayrollServiceLogic:
             deduction_amount=Decimal("0.00"),
             net_amount=Decimal("10000.00"),
         )
-        mock_get_item.return_value = mock_item
+        mock_get_item_by_worker.return_value = mock_item
         mock_get_items.return_value = [mock_item]
 
-        mock_worker = MagicMock(name="Nayab", cnic="35201-1234567-1")
-        mock_get_worker.return_value = mock_worker
-        mock_get_dept.return_value = MagicMock(name="Stitching")
+        mock_worker = MagicMock(id=worker_id, worker_public_id="wrk_test123", name="Nayab", cnic="35201-1234567-1")
+        mock_get_worker_by_ident.return_value = mock_worker
+        mock_get_worker_by_id.return_value = mock_worker
+        mock_get_dept.return_value = MagicMock(department_public_id="dept_test123", name="Stitching")
 
         req = PayrollAdjustmentRequest(
-            payrollId=payroll_id,
-            workerId=worker_id,
+            payrollPublicId="prl_test123",
+            workerPublicId="wrk_test123",
             allowanceAmount=Decimal("2000.0"),  # Dearness allowance +2000
             advanceAmount=Decimal("1500.0"),   # Advance deduction -1500
             eobiAmount=Decimal("300.0"),       # EOBI deduction -300
@@ -123,6 +129,9 @@ class TestPayrollServiceLogic:
         assert resp.gross_amount == Decimal("12000.0")
         assert resp.deduction_amount == Decimal("1800.0")
         assert resp.net_amount == Decimal("10200.0")
+        assert resp.payroll_item_public_id == "pri_test123"
+        assert resp.payroll_public_id == "prl_test123"
+        assert resp.worker_public_id == "wrk_test123"
 
     @pytest.mark.asyncio
     @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_items")

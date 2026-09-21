@@ -1,6 +1,6 @@
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
-from beanie.operators import Or, RegEx
+from beanie.operators import In, Or, RegEx
 
 from app.models.article import Article
 
@@ -13,12 +13,31 @@ class ArticleRepository:
     async def get_article_by_public_id(self, public_id: str) -> Article | None:
         return await Article.find_one(Article.article_public_id == public_id)
 
+    async def get_article_by_id(self, article_id: PydanticObjectId) -> Article | None:
+        return await Article.get(article_id)
+
+    async def get_articles_by_ids(self, ids: list[PydanticObjectId]) -> list[Article]:
+        if not ids:
+            return []
+        return await Article.find(In(Article.id, ids)).to_list()
+
     async def get_article_by_identifier(self, identifier: str) -> Article | None:
         """Finds an article by articlePublicId or MongoDB ObjectId."""
         article = await Article.find_one(Article.article_public_id == identifier)
         if not article and PydanticObjectId.is_valid(identifier):
             article = await Article.get(PydanticObjectId(identifier))
         return article
+
+    async def get_articles_by_identifiers(self, identifiers: list[str]) -> list[Article]:
+        if not identifiers:
+            return []
+        valid_oids = [PydanticObjectId(i) for i in identifiers if PydanticObjectId.is_valid(i)]
+        return await Article.find(
+            Or(
+                In(Article.article_public_id, identifiers),
+                In(Article.id, valid_oids),
+            )
+        ).to_list()
 
     async def get_article_by_number(self, article_number: str) -> Article | None:
         return await Article.find_one(Article.article_number == article_number)

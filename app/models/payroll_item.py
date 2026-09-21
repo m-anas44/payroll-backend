@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import ClassVar
 
-from app.core.utils import BsonDecimal
+from app.core.utils import BsonDecimal, generate_public_id
 from app.models.base import Base
 from app.schemas.index import PayrollItemStatus
 from beanie import PydanticObjectId
@@ -10,6 +10,11 @@ from pymongo import IndexModel
 
 
 class PayrollItem(Base):
+    payroll_item_public_id: str = Field(
+        default_factory=lambda: generate_public_id("pri_"),
+        alias="payrollItemPublicId",
+    )
+
     payroll_id: PydanticObjectId = Field(
         ...,
         alias="payrollId",
@@ -112,6 +117,10 @@ class PayrollItem(Base):
         keep_nulls = False
 
         indexes: ClassVar[list[IndexModel]] = [
+            IndexModel(
+                [("payrollItemPublicId", 1)],
+                unique=True,
+            ),
             IndexModel(
                 [
                     ("payrollId", 1),

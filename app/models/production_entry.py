@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import ClassVar
 
+from app.core.utils import generate_public_id
 from app.models.base import Base
 from app.schemas.index import ProductionStatus
 from app.schemas.v1.production import BsonDecimal, ProductionWorkerEntry
@@ -11,6 +12,11 @@ from pymongo import IndexModel
 
 
 class ProductionEntry(Base):
+    production_public_id: str = Field(
+        default_factory=lambda: generate_public_id("prod_"),
+        alias="productionPublicId",
+    )
+
     worker_id: PydanticObjectId | None = Field(
         default=None,
         alias="workerId",
@@ -92,6 +98,10 @@ class ProductionEntry(Base):
         keep_nulls = False
 
         indexes: ClassVar[list[IndexModel]] = [
+            IndexModel(
+                [("productionPublicId", 1)],
+                unique=True,
+            ),
             IndexModel(
                 [
                     ("workerId", 1),

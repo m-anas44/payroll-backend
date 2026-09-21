@@ -17,6 +17,13 @@ class PayrollRepository:
     async def get_payroll_by_id(self, payroll_id: PydanticObjectId) -> Payroll | None:
         return await Payroll.get(payroll_id)
 
+    async def get_payroll_by_identifier(self, identifier: str) -> Payroll | None:
+        """Finds payroll by payroll_public_id or BSON ObjectId."""
+        payroll = await Payroll.find_one(Payroll.payroll_public_id == identifier)
+        if not payroll and PydanticObjectId.is_valid(identifier):
+            payroll = await Payroll.get(PydanticObjectId(identifier))
+        return payroll
+
     async def get_payrolls(
         self,
         year: int | None = None,
@@ -77,6 +84,13 @@ class PayrollRepository:
 
     async def get_payroll_item_by_id(self, item_id: PydanticObjectId) -> PayrollItem | None:
         return await PayrollItem.get(item_id)
+
+    async def get_payroll_item_by_identifier(self, identifier: str) -> PayrollItem | None:
+        """Finds payroll item by payroll_item_public_id or BSON ObjectId."""
+        item = await PayrollItem.find_one(PayrollItem.payroll_item_public_id == identifier)
+        if not item and PydanticObjectId.is_valid(identifier):
+            item = await PayrollItem.get(PydanticObjectId(identifier))
+        return item
 
     async def delete_payroll_items_by_payroll(self, payroll_id: PydanticObjectId) -> None:
         await PayrollItem.find(PayrollItem.payroll_id == payroll_id).delete()

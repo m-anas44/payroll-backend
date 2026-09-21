@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import ClassVar
 
-from app.core.utils import BsonDecimal
+from app.core.utils import BsonDecimal, generate_public_id
 from app.models.base import Base
 from app.schemas.index import PayrollStatus
 from beanie import PydanticObjectId
@@ -11,6 +11,11 @@ from pymongo import IndexModel
 
 
 class Payroll(Base):
+    payroll_public_id: str = Field(
+        default_factory=lambda: generate_public_id("prl_"),
+        alias="payrollPublicId",
+    )
+
     payroll_month: int = Field(
         ...,
         ge=1,
@@ -83,6 +88,10 @@ class Payroll(Base):
         keep_nulls = False
 
         indexes: ClassVar[list[IndexModel]] = [
+            IndexModel(
+                [("payrollPublicId", 1)],
+                unique=True,
+            ),
             IndexModel(
                 [
                     ("payrollYear", 1),

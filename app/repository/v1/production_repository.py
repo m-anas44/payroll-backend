@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 
 from app.models.production_entry import ProductionEntry
 from app.schemas.index import ProductionStatus
@@ -69,6 +70,46 @@ class ProductionRepository:
     async def get_entry_by_id(self, entry_id: PydanticObjectId) -> ProductionEntry | None:
         return await ProductionEntry.get(entry_id)
 
+    async def get_entry_by_identifier(self, identifier: str) -> ProductionEntry | None:
+        """Finds production entry by production_public_id or BSON ObjectId."""
+        entry = await ProductionEntry.find_one(ProductionEntry.production_public_id == identifier)
+        if not entry and PydanticObjectId.is_valid(identifier):
+            entry = await ProductionEntry.get(PydanticObjectId(identifier))
+        return entry
+
+    async def get_monthly_operation_production_total(
+        self,
+        article_id: PydanticObjectId,
+        operation_id: PydanticObjectId,
+        year: int,
+        month: int,
+    ) -> Decimal:
+        """Sums all recorded quantities for an (article, operation) pair in a given month."""
+        import calendar
+        from datetime import timezone
+        from decimal import Decimal
+        _, last_day = calendar.monthrange(year, month)
+        start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=timezone.utc)
+        end_dt = datetime(year, month, last_day, 23, 59, 59, 999999, tzinfo=timezone.utc)
+
+        entries = await ProductionEntry.find(
+            ProductionEntry.article_id == article_id,
+            ProductionEntry.operation_id == operation_id,
+            ProductionEntry.production_date >= start_dt,
+            ProductionEntry.production_date <= end_dt,
+            ProductionEntry.status != ProductionStatus.REJECTED,
+        ).to_list()
+
+        total = Decimal("0.0")
+        for entry in entries:
+            if entry.is_group_task and entry.total_group_quantity:
+                total += Decimal(str(entry.total_group_quantity))
+            elif entry.quantity:
+                total += Decimal(str(entry.quantity))
+            elif entry.workers:
+                total += sum(Decimal(str(w.quantity)) for w in entry.workers if w.quantity)
+        return total
+
     async def get_entries(
         self,
         start_date: datetime | None = None,
@@ -122,11 +163,16 @@ class ProductionRepository:
 
     async def update_bulk_status(
         self,
-        entry_ids: list[PydanticObjectId],
+        entry_ids: list[str] | list[PydanticObjectId],
         new_status: ProductionStatus,
     ) -> int:
+        identifiers = [str(i) for i in entry_ids]
+        valid_oids = [PydanticObjectId(i) for i in identifiers if PydanticObjectId.is_valid(i)]
         result = await ProductionEntry.find(
-            In(ProductionEntry.id, entry_ids)
+            Or(
+                In(ProductionEntry.production_public_id, identifiers),
+                In(ProductionEntry.id, valid_oids),
+            )
         ).update(
             Set({ProductionEntry.status: new_status.value})
         )

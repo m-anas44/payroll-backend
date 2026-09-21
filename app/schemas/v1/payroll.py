@@ -3,7 +3,6 @@ from decimal import Decimal
 
 from app.schemas.base import CamelModel
 from app.schemas.index import PayrollItemStatus, PayrollStatus
-from beanie import PydanticObjectId
 from pydantic import ConfigDict, Field, model_validator
 
 
@@ -11,21 +10,21 @@ class PayrollQueryParams(CamelModel):
     month: str | None = Field(default=None, description="Month in YYYY-MM format")
     start_date: date | None = Field(default=None, alias="startDate")
     end_date: date | None = Field(default=None, alias="endDate")
-    department_id: PydanticObjectId | None = Field(default=None, alias="departmentId")
-    worker_id: PydanticObjectId | None = Field(default=None, alias="workerId")
-    status: PayrollStatus | None = Field(default=None)
+    department_public_id: str | None = Field(default=None, alias="departmentPublicId")
+    worker_public_id: str | None = Field(default=None, alias="workerPublicId")
+    status: PayrollStatus | None = None
     page: int = Field(default=1, ge=1)
     limit: int = Field(default=20, ge=1, le=100)
 
 
 class PayrollItemResponse(CamelModel):
-    id: str = Field(..., alias="_id")
-    payroll_id: str = Field(..., alias="payrollId")
-    worker_id: str = Field(..., alias="workerId")
+    payroll_item_public_id: str = Field(..., alias="payrollItemPublicId")
+    payroll_public_id: str = Field(..., alias="payrollPublicId")
+    worker_public_id: str = Field(..., alias="workerPublicId")
     worker_code: str | None = Field(default=None, alias="workerCode")
     worker_name: str | None = Field(default=None, alias="workerName")
     cnic: str | None = Field(default=None)
-    department_id: str = Field(..., alias="departmentId")
+    department_public_id: str = Field(..., alias="departmentPublicId")
     department_name: str | None = Field(default=None, alias="departmentName")
 
     working_days: Decimal = Field(default=Decimal("0.0"), alias="workingDays")
@@ -55,7 +54,7 @@ class PayrollItemResponse(CamelModel):
 
 
 class PayrollSummaryResponse(CamelModel):
-    id: str = Field(..., alias="_id")
+    payroll_public_id: str = Field(..., alias="payrollPublicId")
     payroll_month: int = Field(..., alias="payrollMonth")
     payroll_year: int = Field(..., alias="payrollYear")
     period_start: date = Field(..., alias="periodStart")
@@ -86,9 +85,9 @@ class MonthlyPayrollListResponse(CamelModel):
 
 
 class PayrollAdjustmentRequest(CamelModel):
-    item_id: PydanticObjectId | None = Field(default=None, alias="itemId")
-    payroll_id: PydanticObjectId | None = Field(default=None, alias="payrollId")
-    worker_id: PydanticObjectId | None = Field(default=None, alias="workerId")
+    payroll_item_public_id: str | None = Field(default=None, alias="payrollItemPublicId")
+    payroll_public_id: str | None = Field(default=None, alias="payrollPublicId")
+    worker_public_id: str | None = Field(default=None, alias="workerPublicId")
 
     # Attendance
     working_days: Decimal | None = Field(default=None, alias="workingDays", ge=Decimal(0))
@@ -108,11 +107,11 @@ class PayrollAdjustmentRequest(CamelModel):
 
     @model_validator(mode="after")
     def validate_target_item(self) -> "PayrollAdjustmentRequest":
-        if not self.item_id and not (self.payroll_id and self.worker_id):
-            raise ValueError("Either 'itemId' or both 'payrollId' and 'workerId' must be provided.")
+        if not self.payroll_item_public_id and not (self.payroll_public_id and self.worker_public_id):
+            raise ValueError("Either 'payrollItemPublicId' or both 'payrollPublicId' and 'workerPublicId' must be provided.")
         return self
 
 
 class PayrollStatusUpdateRequest(CamelModel):
-    payroll_id: PydanticObjectId = Field(..., alias="payrollId")
+    payroll_public_id: str = Field(..., alias="payrollPublicId")
     status: PayrollStatus = Field(...)

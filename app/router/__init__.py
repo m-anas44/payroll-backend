@@ -4,6 +4,9 @@ from app.router.v1.admin.operation_router import router as admin_operation_route
 from app.router.v1.admin.operator_router import router as admin_operator_router
 from app.router.v1.admin.payroll_router import router as admin_payroll_router
 from app.router.v1.admin.production_router import router as admin_production_router
+from app.router.v1.admin.production_target_router import (
+    router as admin_production_target_router,
+)
 from app.router.v1.admin.rate_router import router as admin_rate_router
 from app.router.v1.admin.worker_router import router as admin_worker_router
 
@@ -35,6 +38,7 @@ api_router.include_router(admin_article_router, prefix="/api/admin", tags=["Admi
 api_router.include_router(admin_operation_router, prefix="/api/admin", tags=["Admin - Operation"])
 api_router.include_router(admin_rate_router, prefix="/api/admin", tags=["Admin - Piece Rate"])
 api_router.include_router(admin_production_router, prefix="/api/admin", tags=["Admin - Production"])
+api_router.include_router(admin_production_target_router, prefix="/api/admin", tags=["Admin - Production Targets"])
 api_router.include_router(admin_payroll_router, prefix="/api/admin", tags=["Admin - Payroll"])
 api_router.include_router(admin_operator_router, prefix="/api/admin", tags=["Admin - Operators"])
 

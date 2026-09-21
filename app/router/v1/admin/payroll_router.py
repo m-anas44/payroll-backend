@@ -146,11 +146,7 @@ async def get_payroll_item(
     item_id: str,
     current_user: CurrentAdminUser,
 ) -> BaseResponse[PayrollItemResponse]:
-    if not PydanticObjectId.is_valid(item_id):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid item ID format"
-        )
-    result = await payroll_service.get_payroll_item(PydanticObjectId(item_id))
+    result = await payroll_service.get_payroll_item(item_id)
     return create_response(
         data=result, message="Payroll item retrieved successfully", request=request
     )
@@ -211,15 +207,7 @@ async def get_payroll_pdf(
     payroll_item_id: str,
     current_user: CurrentAdminUser,
 ):
-    if not PydanticObjectId.is_valid(payroll_item_id):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid payroll item ID format",
-        )
-
-    item = await payroll_repository.get_payroll_item_by_id(
-        PydanticObjectId(payroll_item_id)
-    )
+    item = await payroll_repository.get_payroll_item_by_identifier(payroll_item_id)
     if not item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Payroll item not found"

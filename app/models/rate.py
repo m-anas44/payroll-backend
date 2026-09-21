@@ -7,7 +7,7 @@ from bson.decimal128 import Decimal128
 from pydantic import ConfigDict, Field, field_validator
 from pymongo import IndexModel
 
-from app.core.utils import generate_public_id
+from app.core.utils import generate_public_id, BsonDecimal
 from app.models.base import Base
 from app.schemas.index import RateStatus
 
@@ -25,7 +25,7 @@ class Rate(Base):
         ...,
         alias="operationId",
     )
-    amount: Decimal = Field(
+    amount: BsonDecimal = Field(
         ...,
         gt=Decimal(0),
     )
@@ -40,13 +40,6 @@ class Rate(Base):
     status: RateStatus = Field(
         default=RateStatus.ACTIVE,
     )
-
-    @field_validator("amount", mode="before")
-    @classmethod
-    def validate_decimal(cls, v: Any) -> Any:
-        if isinstance(v, Decimal128):
-            return v.to_decimal()
-        return v
 
     class Settings:
         name = "rates"

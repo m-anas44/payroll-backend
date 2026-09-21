@@ -286,27 +286,30 @@ class PayrollService:
         self, payload: PayrollAdjustmentRequest, updated_by: str | Any | None = None
     ) -> PayrollItemResponse:
         # 1. Validation of identifiers
-        if payload.item_id:
-            item = await payroll_repository.get_payroll_item_by_id(payload.item_id)
+        if payload.payroll_item_public_id:
+            item = await payroll_repository.get_payroll_item_by_identifier(payload.payroll_item_public_id)
             if not item:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payroll item not found.")
             payroll = await payroll_repository.get_payroll_by_id(item.payroll_id)
-        elif payload.payroll_id and payload.worker_id:
-            payroll = await payroll_repository.get_payroll_by_id(payload.payroll_id)
-            if not payroll:
+        elif payload.payroll_public_id and payload.worker_public_id:
+            payroll = await payroll_repository.get_payroll_by_identifier(payload.payroll_public_id)
+            if not payroll or payroll.id is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payroll record not found.")
+            worker = await worker_repository.get_worker_by_identifier(payload.worker_public_id)
+            if not worker or worker.id is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Worker not found.")
             item = await payroll_repository.get_payroll_item_by_worker(
-                payroll_id=payload.payroll_id, worker_id=payload.worker_id
+                payroll_id=payroll.id, worker_id=worker.id
             )
             if not item:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payroll item not found.")
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Must provide either 'item_id' or both 'payroll_id' and 'worker_id'.",
+                detail="Must provide either 'payrollItemPublicId' or both 'payrollPublicId' and 'workerPublicId'.",
             )
 
-        if not payroll:
+        if not payroll or payroll.id is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Associated payroll record not found.")
 
         # 2. Strict Status Guardrail (Allowlist approach)
@@ -386,12 +389,12 @@ class PayrollService:
 
         worker = await worker_repository.get_worker_by_id(item.worker_id)
         dept = await department_repository.get_department_by_id(item.department_id)
-        return self._build_item_response(item, worker, dept)
+        return self._build_item_response(item, worker, dept, payroll=payroll)
 
     async def update_payroll_status(
         self, payload: PayrollStatusUpdateRequest
     ) -> PayrollSummaryResponse:
-        payroll = await payroll_repository.get_payroll_by_id(payload.payroll_id)
+        payroll = await payroll_repository.get_payroll_by_identifier(payload.payroll_public_id)
         if not payroll:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Payroll record not found."
@@ -401,8 +404,8 @@ class PayrollService:
         updated = await payroll_repository.update_payroll(payroll)
         return await self._to_payroll_summary_response(updated)
 
-    async def get_payroll_item(self, item_id: PydanticObjectId) -> PayrollItemResponse:
-        item = await payroll_repository.get_payroll_item_by_id(item_id)
+    async def get_payroll_item(self, item_identifier: str) -> PayrollItemResponse:
+        item = await payroll_repository.get_payroll_item_by_identifier(item_identifier)
         if not item:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Payroll item not found."
@@ -410,24 +413,33 @@ class PayrollService:
 
         worker = await worker_repository.get_worker_by_id(item.worker_id)
         dept = await department_repository.get_department_by_id(item.department_id)
-        return self._build_item_response(item, worker, dept)
+        payroll = await payroll_repository.get_payroll_by_id(item.payroll_id)
+        return self._build_item_response(item, worker, dept, payroll=payroll)
 
     def _build_item_response(
-        self, item: PayrollItem, worker: Any, dept: Any, prod_qty: Decimal | None = None
+        self,
+        item: PayrollItem,
+        worker: Any,
+        dept: Any,
+        prod_qty: Decimal | None = None,
+        payroll: Payroll | None = None,
     ) -> PayrollItemResponse:
         w_code = worker.cnic if (worker and hasattr(worker, "cnic") and isinstance(worker.cnic, str)) else "W-000"
         w_name = worker.name if (worker and hasattr(worker, "name") and isinstance(worker.name, str)) else "Worker"
         w_cnic = worker.cnic if (worker and hasattr(worker, "cnic") and isinstance(worker.cnic, str)) else "-"
+        w_pub_id = worker.worker_public_id if (worker and hasattr(worker, "worker_public_id")) else str(item.worker_id)
+        d_pub_id = dept.department_public_id if (dept and hasattr(dept, "department_public_id")) else str(item.department_id)
         d_name = dept.name if (dept and hasattr(dept, "name") and isinstance(dept.name, str)) else "-"
+        p_pub_id = payroll.payroll_public_id if (payroll and hasattr(payroll, "payroll_public_id")) else str(item.payroll_id)
 
         return PayrollItemResponse(
-            _id=str(item.id or PydanticObjectId()),
-            payrollId=str(item.payroll_id),
-            workerId=str(item.worker_id),
+            payrollItemPublicId=item.payroll_item_public_id,
+            payrollPublicId=p_pub_id,
+            workerPublicId=w_pub_id,
             workerCode=w_code,
             workerName=w_name,
             cnic=w_cnic,
-            departmentId=str(item.department_id),
+            departmentPublicId=d_pub_id,
             departmentName=d_name,
             workingDays=item.working_days,
             sundayDays=item.sunday_days,
@@ -463,10 +475,10 @@ class PayrollService:
             for item in items:
                 worker = await worker_repository.get_worker_by_id(item.worker_id)
                 dept = await department_repository.get_department_by_id(item.department_id)
-                items_resp.append(self._build_item_response(item, worker, dept))
+                items_resp.append(self._build_item_response(item, worker, dept, payroll=payroll))
 
         return PayrollSummaryResponse(
-            _id=str(payroll.id),
+            payrollPublicId=payroll.payroll_public_id,
             payrollMonth=payroll.payroll_month,
             payrollYear=payroll.payroll_year,
             periodStart=payroll.period_start,
