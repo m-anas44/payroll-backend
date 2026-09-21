@@ -1,8 +1,10 @@
+# app/repository/v1/worker_repository.py
 import re
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
 from beanie.operators import In, Or, RegEx
 
+from app.core.utils import normalize_cnic, normalize_contact_number
 from app.models.worker import Worker
 from app.schemas.index import PoliceVerificationStatus, WorkerStatus
 
@@ -41,8 +43,11 @@ class WorkerRepository:
         return await Worker.find(In(Worker.id, ids)).to_list()
 
     async def get_worker_by_cnic(self, cnic: str) -> Worker | None:
-        clean_cnic = re.sub(r"[-\s/]", "", cnic.strip()).upper()
-        return await Worker.find_one(Worker.cnic == clean_cnic)
+        try:
+            clean_cnic = re.sub(r"[-\s/.]", "", cnic.strip()).upper()
+            return await Worker.find_one(Worker.cnic == clean_cnic)
+        except Exception:
+            return None
 
     async def get_workers(
         self,
@@ -118,18 +123,22 @@ class WorkerRepository:
         if search and search.strip():
             raw_search = search.strip()
             escaped_search = re.escape(raw_search)
-            clean_search = re.sub(r"[-\s/]", "", raw_search).upper()
 
             search_conditions = [
                 RegEx(Worker.name, escaped_search, "i"),
-                RegEx(Worker.contact_number, escaped_search, "i"),
                 RegEx(Worker.skill, escaped_search, "i"),
             ]
-            # Match CNIC against both normalized search and raw search
-            if clean_search:
-                search_conditions.append(RegEx(Worker.cnic, re.escape(clean_search), "i"))
-            else:
-                search_conditions.append(RegEx(Worker.cnic, escaped_search, "i"))
+
+            clean_digits = re.sub(r"[-\s/().]", "", raw_search).upper()
+            if clean_digits:
+                search_conditions.append(Worker.cnic == clean_digits)
+
+                try:
+                    clean_phone = normalize_contact_number(raw_search)
+                    if clean_phone:
+                        search_conditions.append(Worker.contact_number == clean_phone)
+                except ValueError:
+                    pass
 
             conditions.append(Or(*search_conditions))
 

@@ -3,25 +3,13 @@ from datetime import date, datetime
 
 from pydantic import ConfigDict, Field, model_validator
 
+from app.core.utils import normalize_cnic, normalize_contact_number
 from app.schemas.base import CamelModel
 from app.schemas.index import (
     Gender,
     PoliceVerificationStatus,
     WorkerStatus,
 )
-
-
-def format_display_id(val: str | None) -> str:
-    """Formats 13-digit Pakistani CNIC as XXXXX-XXXXXXX-X for UI/PDF presentation."""
-    if not val:
-        return ""
-    if len(val) == 13 and val.isdigit():
-        return f"{val[:5]}-{val[5:12]}-{val[12:]}"
-    return val
-
-
-def sanitize_id_string(val: str) -> str:
-    return re.sub(r"[-\s/.]", "", val.strip()).upper()
 
 
 class WorkerCreateRequest(CamelModel):
@@ -43,15 +31,9 @@ class WorkerCreateRequest(CamelModel):
     status: WorkerStatus | None = Field(default=WorkerStatus.ACTIVE)
 
     @model_validator(mode="after")
-    def validate_cnic(self) -> "WorkerCreateRequest":
-        cleaned = sanitize_id_string(self.cnic)
-        if not self.is_foreign:
-            if not (len(cleaned) == 13 and cleaned.isdigit()):
-                raise ValueError("Pakistani CNIC must be exactly 13 numeric digits.")
-        else:
-            if not re.match(r"^[A-Z0-9]{5,30}$", cleaned):
-                raise ValueError("Foreign ID/Passport must be 5 to 30 alphanumeric characters.")
-        self.cnic = cleaned
+    def validate_fields(self) -> "WorkerCreateRequest":
+        self.cnic = normalize_cnic(self.cnic, self.is_foreign)
+        self.contact_number = normalize_contact_number(self.contact_number, self.is_foreign)
         return self
 
 
@@ -71,9 +53,12 @@ class WorkerUpdateRequest(CamelModel):
     status: WorkerStatus | None = Field(default=None)
 
     @model_validator(mode="after")
-    def validate_update_cnic(self) -> "WorkerUpdateRequest":
+    def validate_fields(self) -> "WorkerUpdateRequest":
+        is_foreign = self.is_foreign or False
         if self.cnic is not None:
-            self.cnic = sanitize_id_string(self.cnic)
+            self.cnic = normalize_cnic(self.cnic, is_foreign)
+        if self.contact_number is not None:
+            self.contact_number = normalize_contact_number(self.contact_number, is_foreign)
         return self
 
 
@@ -129,15 +114,9 @@ class WorkerBatchItem(CamelModel):
     status: WorkerStatus = Field(default=WorkerStatus.ACTIVE)
 
     @model_validator(mode="after")
-    def validate_batch_cnic(self) -> "WorkerBatchItem":
-        cleaned = sanitize_id_string(self.cnic)
-        if not self.is_foreign:
-            if not (len(cleaned) == 13 and cleaned.isdigit()):
-                raise ValueError(f"Pakistani CNIC '{self.cnic}' must be exactly 13 digits.")
-        else:
-            if not re.match(r"^[A-Z0-9]{5,30}$", cleaned):
-                raise ValueError(f"Foreign ID '{self.cnic}' must be 5 to 30 alphanumeric characters.")
-        self.cnic = cleaned
+    def validate_fields(self) -> "WorkerBatchItem":
+        self.cnic = normalize_cnic(self.cnic, self.is_foreign)
+        self.contact_number = normalize_contact_number(self.contact_number, self.is_foreign)
         return self
 
 

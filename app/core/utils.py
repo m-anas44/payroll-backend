@@ -1,3 +1,4 @@
+import re
 import secrets
 import string
 from datetime import UTC, datetime
@@ -61,3 +62,50 @@ def _to_float(val: Any) -> float:
         return float(cleaned)
     except (ValueError, TypeError):
         return 0.0
+
+
+def format_display_id(val: str | None) -> str:
+    """Formats 13-digit Pakistani CNIC as XXXXX-XXXXXXX-X for UI/PDF presentation."""
+    if not val:
+        return ""
+    if len(val) == 13 and val.isdigit():
+        return f"{val[:5]}-{val[5:12]}-{val[12:]}"
+    return val
+
+
+def sanitize_id_string(val: str) -> str:
+    return re.sub(r"[-\s/.]", "", val.strip()).upper()
+
+
+def normalize_cnic(cnic: str, is_foreign: bool = False) -> str:
+    cleaned = re.sub(r"[-\s/.]", "", cnic.strip()).upper()
+    if not is_foreign:
+        if not (len(cleaned) == 13 and cleaned.isdigit()):
+            raise ValueError(f"Pakistani CNIC must be exactly 13 digits. Got: '{cnic}'")
+    else:
+        if not re.match(r"^[A-Z0-9]{5,30}$", cleaned):
+            raise ValueError(f"Foreign ID must be 5-30 alphanumeric characters. Got: '{cnic}'")
+    return cleaned
+
+
+def normalize_contact_number(phone: str | None, is_foreign: bool = False) -> str | None:
+    if not phone:
+        return None
+    cleaned = re.sub(r"[-\s/().]", "", phone.strip())
+    if not is_foreign:
+        if cleaned.startswith("+92"):
+            cleaned = "0" + cleaned[3:]
+        elif cleaned.startswith("0092"):
+            cleaned = "0" + cleaned[4:]
+        elif cleaned.startswith("92") and len(cleaned) == 12:
+            cleaned = "0" + cleaned[2:]
+
+        if not (len(cleaned) == 11 and cleaned.startswith("03") and cleaned.isdigit()):
+            raise ValueError(f"Invalid Pakistani mobile number '{phone}'. Must be 11 digits starting with 03.")
+    else:
+        has_plus = cleaned.startswith("+")
+        digits = cleaned.lstrip("+")
+        if not (digits.isdigit() and 7 <= len(digits) <= 15):
+            raise ValueError(f"Invalid foreign contact number '{phone}'. Must be 7-15 digits.")
+        cleaned = ("+" if has_plus else "") + digits
+    return cleaned

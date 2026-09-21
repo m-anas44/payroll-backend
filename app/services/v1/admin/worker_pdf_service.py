@@ -17,11 +17,12 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from app.core.utils import format_display_id
 from app.models.department import Department
 from app.repository.v1.department_repository import department_repository
 from app.repository.v1.worker_repository import worker_repository
 from app.schemas.index import PoliceVerificationStatus, WorkerStatus
-from app.schemas.v1.worker import WorkerExportPdfResponse, format_display_id
+from app.schemas.v1.worker import WorkerExportPdfResponse
 from app.services.v1.admin.settings_service import settings_service
 
 
