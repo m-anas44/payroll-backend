@@ -55,17 +55,32 @@ class RateRepository:
         target_date: datetime,
     ) -> Rate | None:
         """Finds the rate in effect for an (article, operation) pair on a given date."""
-        return await Rate.find_one(
+        if target_date.time() == datetime.min.time():
+            lookup_dt = target_date.replace(hour=23, minute=59, second=59, microsecond=999999)
+        else:
+            lookup_dt = target_date
+
+        if lookup_dt.tzinfo is None:
+            lookup_dt = lookup_dt.replace(tzinfo=UTC)
+
+        rate = await Rate.find_one(
             Rate.article_id == article_id,
             Rate.operation_id == operation_id,
-            Rate.effective_from <= target_date,
+            Rate.effective_from <= lookup_dt,
             Or(
                 Eq(Rate.effective_to, None),
-                GTE(Rate.effective_to, target_date),
+                GTE(Rate.effective_to, lookup_dt),
             ),
-            In(Rate.status, [RateStatus.ACTIVE, RateStatus.SUPERSEDED]),
-            sort=[("effectiveFrom", -1)]
+            In(Rate.status, [RateStatus.ACTIVE, RateStatus.SUPERSEDED, "active", "superseded"]),
+            sort=[("effectiveFrom", -1)],
         )
+
+        # 3. Fallback: If no date-matched rate exists (e.g. rate was created today,
+        # but entering yesterday's tickets), use the currently active rate
+        if not rate:
+            rate = await self.get_active_rate_for_article_operation(article_id, operation_id)
+
+        return rate
 
     async def get_rates(
         self,

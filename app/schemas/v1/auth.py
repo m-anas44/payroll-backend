@@ -13,7 +13,7 @@ class RegisterRequest(CamelModel):
 
 
 class RegisterResponse(CamelModel):
-    id: str = Field(..., alias="_id")
+    user_public_id: str = Field(..., alias="userPublicId")
     name: str
     email: EmailStr
     role: UserRole
@@ -30,15 +30,22 @@ class RegisterResponse(CamelModel):
 class LoginRequest(CamelModel):
     email: EmailStr
     role: UserRole
-    password: str
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 class UserSummary(CamelModel):
-    id: str | None = None
+    user_public_id: str = Field(default="", alias="userPublicId")
+    id: str | None = Field(default=None)  # Kept for backward compatibility
     name: str
     email: EmailStr
     role: UserRole
     status: Status
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+        serialize_by_alias=True,
+    )
 
 
 class LoginResponse(CamelModel):

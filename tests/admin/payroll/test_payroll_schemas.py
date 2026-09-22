@@ -99,6 +99,7 @@ class TestPayrollSchemasUnit:
         assert dumped["workerPublicId"] == "wrk_test12345"
         assert dumped["departmentPublicId"] == "dept_test12345"
         assert dumped["workingDays"] == Decimal("26.0")
+        assert dumped["productionQuantity"] == Decimal("500.00")
         assert dumped["productionAmount"] == Decimal("15000.00")
         assert dumped["grossAmount"] == Decimal("18000.00")
         assert dumped["netAmount"] == Decimal("15500.00")
@@ -112,6 +113,7 @@ class TestPayrollSchemasUnit:
         assert dumped["payrollYear"] == 2026
         assert dumped["monthString"] == "2026-01"
         assert dumped["totalWorkers"] == 1
+        assert dumped["totalProductionQuantity"] == Decimal("500.00")
         assert dumped["totalProduction"] == Decimal("15000.00")
         assert dumped["totalGrossAmount"] == Decimal("18000.00")
         assert dumped["totalDeduction"] == Decimal("2500.00")

@@ -49,6 +49,12 @@ class Payroll(Base):
         ge=0,
     )
 
+    total_production_quantity: BsonDecimal = Field(
+        default=Decimal("0.0"),
+        alias="totalProductionQuantity",
+        ge=Decimal(0),
+    )
+
     total_production: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="totalProduction",

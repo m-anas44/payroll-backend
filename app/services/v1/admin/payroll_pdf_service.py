@@ -5,7 +5,7 @@ from typing import Any
 
 from app.core.utils import _to_float
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape, letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
@@ -87,10 +87,30 @@ class PayrollPDFService:
             textColor=colors.HexColor('#94a3b8'),
         ))
 
+        # Table Header Typography
+        self.styles.add(ParagraphStyle(
+            name='TableHeaderLeft',
+            parent=self.styles['Normal'],
+            fontName='Helvetica-Bold',
+            fontSize=8,
+            leading=10,
+            textColor=colors.white,
+            alignment=TA_LEFT,
+        ))
+
+        self.styles.add(ParagraphStyle(
+            name='TableHeaderRight',
+            parent=self.styles['Normal'],
+            fontName='Helvetica-Bold',
+            fontSize=8,
+            leading=10,
+            textColor=colors.white,
+            alignment=TA_RIGHT,
+        ))
+
     def generate_worker_payroll_pdf(
         self,
         worker_name: str,
-        worker_code: str,
         cnic: str,
         department: str,
         payroll_month: int,
@@ -109,12 +129,12 @@ class PayrollPDFService:
         other_deductions: Decimal | float,
         deduction_amount: Decimal | float,
         net_amount: Decimal | float,
+        worker_code: str | None = None,
         company_name: str = "Askari Footwear Manufacturing",
         currency_code: str = "PKR",
         currency_symbol: str = "Rs.",
     ) -> BytesIO:
-        """Generate a clean, professional payslip for an individual worker."""
-        # Sanitize all incoming values to float to prevent mixed-type errors
+        """Generate a clean, professional payslip using CNIC as the primary identifier."""
         f_working_days = _to_float(working_days)
         f_sunday_days = _to_float(sunday_days)
         f_total_days = _to_float(total_days)
@@ -129,6 +149,8 @@ class PayrollPDFService:
         f_other_ded = _to_float(other_deductions)
         f_deductions = _to_float(deduction_amount)
         f_net = _to_float(net_amount)
+
+        worker_cnic = cnic or worker_code or "-"
 
         buffer = BytesIO()
         doc = SimpleDocTemplate(
@@ -167,8 +189,8 @@ class PayrollPDFService:
 
         # 2. Worker Info Grid
         worker_info = [
-            ["Worker Name", worker_name or "-", "Employee ID", worker_code or "-"],
-            ["Department", department or "-", "CNIC / Ref", cnic or "-"],
+            ["Worker Name", worker_name or "-", "CNIC", worker_cnic],
+            ["Department", department or "-", "Pay Period", month_name],
         ]
         info_table = Table(worker_info, colWidths=[1.3 * inch, 2.3 * inch, 1.3 * inch, 2.1 * inch])
         info_table.setStyle(TableStyle([
@@ -206,7 +228,7 @@ class PayrollPDFService:
         elements.append(att_table)
         elements.append(Spacer(1, 0.15 * inch))
 
-        # 4. Earnings & Deductions Tables (Two-Column Side-by-Side)
+        # 4. Earnings & Deductions Tables
         earnings_list = [
             ["Earnings Item", f"Amount ({currency_code})"],
             [f"Production Quantity: {f_prod_qty:,.0f} pcs", ""],
@@ -274,8 +296,7 @@ class PayrollPDFService:
         net_box.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#0f172a')),
             ('TEXTCOLOR', (0, 0), (-1, -1), colors.white),
-            ('FONTNAME', (0, 0), (-1, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 11),
+            ('FONTNAME', (0, 0), (-1, -1), 11),
             ('ALIGN', (0, 0), (0, -1), 'LEFT'),
             ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
             ('TOPPADDING', (0, 0), (-1, -1), 8),
@@ -316,10 +337,7 @@ class PayrollPDFService:
         currency_code: str = "PKR",
         currency_symbol: str = "Rs.",
     ) -> BytesIO:
-        """
-        Generate a landscape A4 PDF for labour-wise summary.
-        Completely eliminates mixed-type errors by strictly normalizing values to float.
-        """
+        """Generate a landscape A4 PDF for labour-wise summary."""
         buffer = BytesIO()
         doc = SimpleDocTemplate(
             buffer,
@@ -331,7 +349,6 @@ class PayrollPDFService:
         )
         elements = []
 
-        # 1. Header
         month_name = datetime(payroll_year, payroll_month, 1).strftime("%B %Y")
         title_box = Table(
             [
@@ -359,12 +376,19 @@ class PayrollPDFService:
         elements.append(Spacer(1, 0.08 * inch))
         elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#0f172a"), spaceAfter=8))
 
-        # 2. Table Header
         table_data = [
-            ["Code", "Worker Name", "Department", "Pieces", f"Production ({currency_code})", f"Gross Pay ({currency_code})", f"Deductions ({currency_code})", f"Net Pay ({currency_code})"]
+            [
+                Paragraph("CNIC", self.styles['TableHeaderLeft']),
+                Paragraph("Worker Name", self.styles['TableHeaderLeft']),
+                Paragraph("Department", self.styles['TableHeaderLeft']),
+                Paragraph("Pieces", self.styles['TableHeaderRight']),
+                Paragraph(f"Production<br/>({currency_code})", self.styles['TableHeaderRight']),
+                Paragraph(f"Gross Pay<br/>({currency_code})", self.styles['TableHeaderRight']),
+                Paragraph(f"Deductions<br/>({currency_code})", self.styles['TableHeaderRight']),
+                Paragraph(f"Net Pay<br/>({currency_code})", self.styles['TableHeaderRight']),
+            ]
         ]
 
-        # Initialized strictly as floats to resolve the TypeError
         total_pieces = 0.0
         total_production = 0.0
         total_gross = 0.0
@@ -378,8 +402,10 @@ class PayrollPDFService:
             f_ded = _to_float(row.get("deductionAmount", 0))
             f_net = _to_float(row.get("netAmount", 0))
 
+            cnic_val = str(row.get("cnic") or row.get("workerCode") or "-")
+
             table_data.append([
-                str(row.get("workerCode", "-")),
+                cnic_val,
                 str(row.get("workerName", "-")),
                 str(row.get("departmentName", "-")),
                 f"{f_qty:,.0f}",
@@ -395,7 +421,6 @@ class PayrollPDFService:
             total_deductions += f_ded
             total_net += f_net
 
-        # 3. Totals Summary Row
         table_data.append([
             "", "GRAND TOTAL", "",
             f"{total_pieces:,.0f}",
@@ -405,19 +430,15 @@ class PayrollPDFService:
             f"{total_net:,.2f}",
         ])
 
-        # Column widths matched to landscape printable area (10.89 inches)
         col_widths = [
-            1.1 * inch, 2.2 * inch, 1.8 * inch, 0.9 * inch,
+            1.25 * inch, 2.05 * inch, 1.8 * inch, 0.9 * inch,
             1.2 * inch, 1.2 * inch, 1.1 * inch, 1.39 * inch
         ]
         table = Table(table_data, colWidths=col_widths, repeatRows=1)
 
         style_rules = [
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 8),
-            ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
+            ('VALIGN', (0, 0), (-1, 0), 'MIDDLE'),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 5),
             ('TOPPADDING', (0, 0), (-1, 0), 5),
 
@@ -427,7 +448,6 @@ class PayrollPDFService:
             ('BOTTOMPADDING', (0, 1), (-1, -2), 3),
             ('TOPPADDING', (0, 1), (-1, -2), 3),
 
-            # Summary Footer
             ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#e2e8f0')),
             ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
             ('FONTSIZE', (0, -1), (-1, -1), 8),
@@ -440,7 +460,6 @@ class PayrollPDFService:
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]
 
-        # Alternating row background shading
         for r_idx in range(1, len(report_rows) + 1):
             if r_idx % 2 == 0:
                 style_rules.append(('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#f8fafc')))
@@ -462,21 +481,21 @@ class PayrollPDFService:
         currency_symbol: str = "Rs.",
     ) -> BytesIO:
         """
-        Generate an executive summary PDF grouped by department.
-        Safe type conversions ensure uninterrupted calculation.
+        Generate an executive summary PDF grouped by department in landscape A4.
+        Uses generous column widths and Paragraph headers to prevent text congestion.
         """
         buffer = BytesIO()
         doc = SimpleDocTemplate(
             buffer,
-            pagesize=A4,
-            leftMargin=0.5 * inch,
-            rightMargin=0.5 * inch,
-            topMargin=0.5 * inch,
-            bottomMargin=0.5 * inch,
+            pagesize=landscape(A4),
+            leftMargin=0.4 * inch,
+            rightMargin=0.4 * inch,
+            topMargin=0.4 * inch,
+            bottomMargin=0.4 * inch,
         )
         elements = []
 
-        # 1. Header
+        # 1. Header Banner (Landscape 10.89 inches printable area)
         month_name = datetime(payroll_year, payroll_month, 1).strftime("%B %Y")
         title_box = Table(
             [
@@ -493,7 +512,7 @@ class PayrollPDFService:
                     Paragraph(f"Currency: <b>{currency_code} ({currency_symbol})</b>", self.styles['FooterNote']),
                 ],
             ],
-            colWidths=[4.7 * inch, 2.57 * inch],
+            colWidths=[7.0 * inch, 3.89 * inch],
         )
         title_box.setStyle(TableStyle([
             ('VALIGN', (0, 0), (-1, -1), 'TOP'),
@@ -504,9 +523,16 @@ class PayrollPDFService:
         elements.append(Spacer(1, 0.08 * inch))
         elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#0f172a"), spaceAfter=10))
 
-        # 2. Table Setup
+        # 2. Table Headers wrapped in Paragraphs with linebreaks to eliminate congestion
         table_data = [
-            ["Department Name", "Workers", "Total Pieces", f"Gross Amount ({currency_code})", f"Net Payable ({currency_code})", f"Avg Output/Worker ({currency_code})"]
+            [
+                Paragraph("Department Name", self.styles['TableHeaderLeft']),
+                Paragraph("Active<br/>Workers", self.styles['TableHeaderRight']),
+                Paragraph("Total Pieces<br/>Produced", self.styles['TableHeaderRight']),
+                Paragraph(f"Gross Amount<br/>({currency_code})", self.styles['TableHeaderRight']),
+                Paragraph(f"Net Payable<br/>({currency_code})", self.styles['TableHeaderRight']),
+                Paragraph(f"Avg Output / Worker<br/>({currency_code})", self.styles['TableHeaderRight']),
+            ]
         ]
 
         total_workers = 0
@@ -545,15 +571,13 @@ class PayrollPDFService:
             f"{currency_code} {avg_total:,.2f}",
         ])
 
-        col_widths = [1.9 * inch, 0.8 * inch, 1.1 * inch, 1.2 * inch, 1.2 * inch, 1.07 * inch]
+        # Balanced 10.89-inch printable landscape width
+        col_widths = [2.69 * inch, 1.2 * inch, 1.5 * inch, 1.8 * inch, 1.8 * inch, 1.9 * inch]
         table = Table(table_data, colWidths=col_widths, repeatRows=1)
 
         style_rules = [
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 8.5),
-            ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 6),
             ('TOPPADDING', (0, 0), (-1, 0), 6),
 
@@ -563,7 +587,7 @@ class PayrollPDFService:
             ('BOTTOMPADDING', (0, 1), (-1, -2), 4),
             ('TOPPADDING', (0, 1), (-1, -2), 4),
 
-            # Totals row styling
+            # Totals summary row styling
             ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#e2e8f0')),
             ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
             ('FONTSIZE', (0, -1), (-1, -1), 8.5),
@@ -573,7 +597,6 @@ class PayrollPDFService:
             ('TOPPADDING', (0, -1), (-1, -1), 6),
 
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]
 
         for r_idx in range(1, len(report_rows) + 1):

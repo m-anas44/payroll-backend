@@ -110,15 +110,18 @@ class ProductionService:
             op = op_map.get(item.operation_public_id)
             if art and op and art.id is not None and op.id is not None:
                 article_op_pairs.add((art.id, op.id))
+        print(f"article_op_pairs: {article_op_pairs}")
 
         rate_tasks = [
             rate_repository.get_effective_rate_on_date(art_id, op_id, prod_date)
             for art_id, op_id in article_op_pairs
         ]
         fetched_rates = await asyncio.gather(*rate_tasks)
+        print(f"fetched_rates: {fetched_rates}")
         rate_map = {
             pair: r for pair, r in zip(article_op_pairs, fetched_rates, strict=False) if r
         }
+        print(f"rate_map: {rate_map}")
 
         # Prefetch monthly targets for articles in this batch
         article_ids = list({art.id for art in articles if art.id is not None})

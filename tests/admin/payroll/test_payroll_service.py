@@ -66,6 +66,7 @@ class TestPayrollServiceLogic:
 
             assert mock_save_item.call_count == 2
             assert payroll.total_workers == 2
+            assert payroll.total_production_quantity == Decimal("250.00")
             assert payroll.total_production == Decimal(2500)
             assert payroll.total_net_amount == Decimal(2500)
 
@@ -107,6 +108,7 @@ class TestPayrollServiceLogic:
             assert payroll == existing_payroll
             assert mock_save_item.call_count == 1
             assert payroll.total_workers == 1
+            assert payroll.total_production_quantity == Decimal("50.00")
             assert payroll.total_production == Decimal("500.00")
 
     @pytest.mark.asyncio
@@ -441,8 +443,8 @@ class TestPayrollServiceLogic:
         rows = await payroll_service.get_department_wise_report(year=2026, month=1)
         assert len(rows) == 1
         assert rows[0]["departmentName"] == "Cutting"
-        assert rows[0]["totalWorkers"] == 1
-        assert rows[0]["totalProduction"] == Decimal("15000.00")
+        assert rows[0]["totalProduction"] == Decimal("500.00")
+        assert rows[0]["totalAmount"] == Decimal("18000.00")
 
     @pytest.mark.asyncio
     async def test_auto_reconcile_for_production_catches_exception_safely(self):

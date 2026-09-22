@@ -1,3 +1,5 @@
+from fastapi import APIRouter, Depends, Request, status
+
 from app.api.response import create_response
 from app.core.security import CurrentUser
 from app.schemas.response import BaseResponse
@@ -9,7 +11,6 @@ from app.schemas.v1.auth import (
     UserSummary,
 )
 from app.services.v1.admin.auth_service import auth_service
-from fastapi import APIRouter, Request, status
 
 router = APIRouter()
 
@@ -40,9 +41,10 @@ async def refresh_token(request: Request, payload: RefreshRequest) -> BaseRespon
     "/logout",
     response_model=BaseResponse[dict[str, bool]],
     status_code=status.HTTP_200_OK,
-    summary="Logout — client must clear cookies",
+    summary="Logout — invalidates active server-side refresh session",
 )
-async def logout(request: Request) -> BaseResponse[dict[str, bool]]:
+async def logout(request: Request, current_user: CurrentUser) -> BaseResponse[dict[str, bool]]:
+    await auth_service.logout(current_user)
     return create_response(data={"success": True}, message="Logout successful", request=request)
 
 
@@ -54,7 +56,8 @@ async def logout(request: Request) -> BaseResponse[dict[str, bool]]:
 )
 async def get_my_profile(request: Request, current_user: CurrentUser) -> BaseResponse[UserSummary]:
     user_summary = UserSummary(
-        id=str(current_user.id),
+        userPublicId=current_user.user_public_id,
+        id=current_user.user_public_id,
         name=current_user.name,
         email=current_user.email,
         role=current_user.role,

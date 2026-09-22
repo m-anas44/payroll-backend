@@ -1,3 +1,4 @@
+from app.router.v1.admin.dashboard_router import router as admin_dashboard_router
 from app.router.v1.admin.article_router import router as admin_article_router
 from app.router.v1.admin.department_router import router as admin_department_router
 from app.router.v1.admin.operation_router import router as admin_operation_router
@@ -32,6 +33,7 @@ api_router.include_router(auth_router, prefix="/api/auth", tags=["Authentication
 # ADMIN ROUTES
 # =====================================================================
 
+api_router.include_router(admin_dashboard_router, prefix="/api/admin", tags=["Admin - Dashboard"])
 api_router.include_router(admin_department_router, prefix="/api/admin", tags=["Admin - Departments"])
 api_router.include_router(admin_worker_router, prefix="/api/admin", tags=["Admin - Workers"])
 api_router.include_router(admin_article_router, prefix="/api/admin", tags=["Admin - Article"])

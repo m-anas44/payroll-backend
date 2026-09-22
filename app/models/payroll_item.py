@@ -48,6 +48,12 @@ class PayrollItem(Base):
         ge=Decimal(0),
     )
 
+    production_quantity: BsonDecimal = Field(
+        default=Decimal("0.0"),
+        alias="productionQuantity",
+        ge=Decimal(0),
+    )
+
     production_amount: BsonDecimal = Field(
         default=Decimal("0.0"),
         alias="productionAmount",
