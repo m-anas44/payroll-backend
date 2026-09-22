@@ -12,8 +12,8 @@ from app.schemas.v1.rate import RateResponse
 @pytest.fixture
 def valid_rate_payload():
     return {
-        "articleId": "art_derby_101",
-        "operationId": "op_stitch_001",
+        "articlePublicId": "art_derby_101",
+        "operationPublicId": "op_stitch_001",
         "amount": 25.50,
         "effectiveFrom": "2026-01-01T00:00:00Z",
         "status": RateStatus.ACTIVE.value,
@@ -40,9 +40,9 @@ def sample_rate_document():
 def sample_rate_response(sample_rate_document):
     return RateResponse(
         rate_public_id=sample_rate_document.rate_public_id,
-        article_id="art_derby_101",
+        article_public_id="art_derby_101",
         article_number="ART-1011",
-        operation_id="op_stitch_001",
+        operation_public_id="op_stitch_001",
         operation_name="Sleeve Stitching",
         operation_code="OP-STITCH-01",
         amount=sample_rate_document.amount,

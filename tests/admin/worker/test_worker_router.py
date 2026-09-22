@@ -304,7 +304,7 @@ class TestUpdateWorkerEndpointIntegration:
 
         response = await client.put(
             "/api/admin/workers/wor_test12345678901234567",
-            json={"cnic": "12345"},
+            json={"isForeign": False},
         )
 
         assert response.status_code == 400

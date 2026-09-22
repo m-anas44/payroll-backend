@@ -308,9 +308,12 @@ class TestWorkerServiceUnit:
     async def test_update_worker_invalid_domestic_cnic_length_raises_400(
         self, mock_get_worker_model, sample_worker_document
     ):
+        # Existing worker is foreign with passport ID, switching to domestic without providing 13-digit CNIC
+        sample_worker_document.is_foreign = True
+        sample_worker_document.cnic = "P1234567"
         mock_get_worker_model.return_value = sample_worker_document
-        # Update payload has cnic that is not 13 digits (even though passes schema min_length=5)
-        payload = WorkerUpdateRequest(cnic="1234567890", isForeign=False)
+
+        payload = WorkerUpdateRequest(isForeign=False)
 
         with pytest.raises(HTTPException) as exc:
             await worker_service.update_worker("wor_test123", payload)
@@ -321,11 +324,14 @@ class TestWorkerServiceUnit:
     @pytest.mark.asyncio
     @patch("app.services.v1.admin.worker_service.WorkerService._get_worker_model")
     async def test_update_worker_invalid_foreign_id_regex_raises_400(
-        self, mock_get_worker_model, sample_worker_document
+        self, mock_get_worker_model
     ):
-        mock_get_worker_model.return_value = sample_worker_document
-        # Special character after sanitize
-        payload = WorkerUpdateRequest(cnic="A!@#45", isForeign=True)
+        mock_worker = MagicMock()
+        mock_worker.cnic = "123"
+        mock_worker.is_foreign = False
+        mock_get_worker_model.return_value = mock_worker
+
+        payload = WorkerUpdateRequest(isForeign=True)
 
         with pytest.raises(HTTPException) as exc:
             await worker_service.update_worker("wor_test123", payload)

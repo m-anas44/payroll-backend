@@ -1,10 +1,10 @@
-from unittest.mock import AsyncMock, patch
-
-import pytest
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.models.department import Department
 from app.repository.v1.department_repository import department_repository
 from app.schemas.index import Status
+from beanie import PydanticObjectId
+import pytest
 
 
 class TestDepartmentRepositoryUnit:
@@ -28,9 +28,7 @@ class TestDepartmentRepositoryUnit:
     async def test_create_department_executes_insert(
         self, sample_department_model
     ):
-        # Use AsyncMock for awaited document methods
         sample_department_model.insert = AsyncMock()
-
         await department_repository.create_department(sample_department_model)
         sample_department_model.insert.assert_called_once()
 
@@ -53,3 +51,46 @@ class TestDepartmentRepositoryUnit:
         result = await department_repository.get_department_by_identifier("dep_test123")
         assert result == sample_department_model
         mock_find_one.assert_called_once()
+
+    @pytest.mark.asyncio
+    @patch("app.models.department.Department.get", new_callable=AsyncMock)
+    @patch("app.models.department.Department.find_one", new_callable=AsyncMock)
+    async def test_get_department_by_identifier_bson_fallback(
+        self, mock_find_one, mock_get, sample_department_model
+    ):
+        mock_find_one.return_value = None
+        mock_get.return_value = sample_department_model
+
+        result = await department_repository.get_department_by_identifier("60c72b2f9b1d8b2a3c8e4f99")
+        assert result == sample_department_model
+        mock_get.assert_called_once()
+
+    @pytest.mark.asyncio
+    @patch("app.models.department.Department.find_one", new_callable=AsyncMock)
+    async def test_get_department_by_code(self, mock_find_one, sample_department_model):
+        mock_find_one.return_value = sample_department_model
+        result = await department_repository.get_department_by_code("ENG-01")
+        assert result == sample_department_model
+
+    @pytest.mark.asyncio
+    @patch("app.models.department.Department.find_one", new_callable=AsyncMock)
+    async def test_get_department_by_name(self, mock_find_one, sample_department_model):
+        mock_find_one.return_value = sample_department_model
+        result = await department_repository.get_department_by_name("Engineering")
+        assert result == sample_department_model
+
+    @pytest.mark.asyncio
+    async def test_get_departments_by_public_ids_empty(self):
+        result = await department_repository.get_departments_by_public_ids([])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_get_departments_by_identifiers_empty(self):
+        result = await department_repository.get_departments_by_identifiers([])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_delete_department(self, sample_department_model):
+        sample_department_model.delete = AsyncMock()
+        await department_repository.delete_department(sample_department_model)
+        sample_department_model.delete.assert_called_once()

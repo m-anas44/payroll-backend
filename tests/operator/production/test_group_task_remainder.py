@@ -17,9 +17,12 @@ import pytest
 async def test_group_task_remainder_split():
     service = ProductionService()
 
+    from app.schemas.index import UserRole
     mock_user = MagicMock()
     mock_user.id = PydanticObjectId()
-    mock_user.role = "ADMIN"
+    mock_user.name = "Admin User"
+    mock_user.email = "admin@example.com"
+    mock_user.role = UserRole.ADMIN
 
     w1_id = PydanticObjectId()
     w2_id = PydanticObjectId()
@@ -86,18 +89,24 @@ async def test_group_task_remainder_split():
             new_callable=AsyncMock,
         ),
     ):
-        mock_w1 = MagicMock(id=w1_id, worker_public_id="wrk_1", name="W1", status=WorkerStatus.ACTIVE)
-        mock_w2 = MagicMock(id=w2_id, worker_public_id="wrk_2", name="W2", status=WorkerStatus.ACTIVE)
-        mock_w3 = MagicMock(id=w3_id, worker_public_id="wrk_3", name="W3", status=WorkerStatus.ACTIVE)
+        mock_w1 = MagicMock(id=w1_id, worker_public_id="wrk_1", status=WorkerStatus.ACTIVE)
+        mock_w1.name = "W1"
+        mock_w2 = MagicMock(id=w2_id, worker_public_id="wrk_2", status=WorkerStatus.ACTIVE)
+        mock_w2.name = "W2"
+        mock_w3 = MagicMock(id=w3_id, worker_public_id="wrk_3", status=WorkerStatus.ACTIVE)
+        mock_w3.name = "W3"
         mock_get_workers.return_value = [mock_w1, mock_w2, mock_w3]
 
-        mock_dept = MagicMock(id=dept_id, department_public_id="dept_1", name="Dept 1")
+        mock_dept = MagicMock(id=dept_id, department_public_id="dept_1")
+        mock_dept.name = "Dept 1"
         mock_get_depts.return_value = [mock_dept]
 
-        mock_art = MagicMock(id=article_id, article_public_id="art_1", article_number="ART-1")
+        mock_art = MagicMock(id=article_id, article_public_id="art_1")
+        mock_art.article_number = "ART-1"
         mock_get_articles.return_value = [mock_art]
 
-        mock_op = MagicMock(id=op_id, operation_public_id="op_1", name="Op 1", required_workers=3)
+        mock_op = MagicMock(id=op_id, operation_public_id="op_1", required_workers=3)
+        mock_op.name = "Op 1"
         mock_get_ops.return_value = [mock_op]
 
         mock_get_target.return_value = None

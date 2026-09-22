@@ -47,7 +47,7 @@ class TestProductionTargetEndpointsIntegration:
             "notes": "Q4 Target",
         }
 
-        response = await client.post("/api/admin/production/targets", json=payload)
+        response = await client.post("/api/admin/targets", json=payload)
 
         assert response.status_code == 201
         res_json = response.json()
@@ -74,7 +74,7 @@ class TestProductionTargetEndpointsIntegration:
             items=[sample_target_response],
         )
 
-        response = await client.get("/api/admin/production/targets?year=2026&month=10")
+        response = await client.get("/api/admin/targets?year=2026&month=10")
 
         assert response.status_code == 200
         data = response.json()["data"]
@@ -93,7 +93,7 @@ class TestProductionTargetEndpointsIntegration:
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
         mock_get_by_id.return_value = sample_target_response
 
-        response = await client.get("/api/admin/production/targets/tgt_test12345")
+        response = await client.get("/api/admin/targets/tgt_test12345")
 
         assert response.status_code == 200
         data = response.json()["data"]
@@ -115,7 +115,7 @@ class TestProductionTargetEndpointsIntegration:
             "isStrict": False,
         }
 
-        response = await client.put("/api/admin/production/targets/tgt_test12345", json=payload)
+        response = await client.put("/api/admin/targets/tgt_test12345", json=payload)
 
         assert response.status_code == 200
         data = response.json()["data"]
@@ -132,7 +132,7 @@ class TestProductionTargetEndpointsIntegration:
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
         mock_delete.return_value = {"message": "Monthly target deleted successfully."}
 
-        response = await client.delete("/api/admin/production/targets/tgt_test12345")
+        response = await client.delete("/api/admin/targets/tgt_test12345")
 
         assert response.status_code == 200
         res_json = response.json()

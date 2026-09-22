@@ -19,7 +19,7 @@ class OperationCreateRequest(CamelModel):
 class OperationUpdateRequest(CamelModel):
     name: str | None = Field(default=None, min_length=2, max_length=150)
     code: str | None = Field(default=None, max_length=50)
-    department_public_id: str | None
+    department_public_id: str | None = None
     required_workers: int | None = Field(default=None, ge=1)
     status: Status | None = None
 

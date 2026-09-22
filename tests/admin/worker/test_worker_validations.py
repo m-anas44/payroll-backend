@@ -26,14 +26,14 @@ class TestWorkerValidationHelpersUnit:
         payload["cnic"] = "12345"  # Less than 13 digits for domestic
         with pytest.raises(ValidationError) as exc:
             WorkerCreateRequest(**payload)
-        assert "13 numeric digits" in str(exc.value)
+        assert "must be exactly 13 digits" in str(exc.value)
 
     def test_worker_cnic_with_letters_domestic_raises_validation_error(self, valid_worker_payload):
         payload = valid_worker_payload.copy()
         payload["cnic"] = "352021234567A"
         with pytest.raises(ValidationError) as exc:
             WorkerCreateRequest(**payload)
-        assert "13 numeric digits" in str(exc.value)
+        assert "must be exactly 13 digits" in str(exc.value)
 
     def test_worker_cnic_sanitization_success(self, valid_worker_payload):
         payload = valid_worker_payload.copy()
@@ -55,7 +55,7 @@ class TestWorkerValidationHelpersUnit:
         payload["cnic"] = "AB-12"  # After sanitize becomes 'AB12' which is 4 chars (< 5)
         with pytest.raises(ValidationError) as exc:
             WorkerCreateRequest(**payload)
-        assert "5 to 30 alphanumeric characters" in str(exc.value)
+        assert "5-30 alphanumeric characters" in str(exc.value)
 
         # Test string too short directly from Field constraint (< 5 chars before sanitize)
         payload["cnic"] = "AB"
@@ -72,16 +72,14 @@ class TestWorkerValidationHelpersUnit:
         assert "dateOfJoining" in error_str
 
     def test_worker_model_validator_domestic_invalid_cnic(self, sample_worker_document):
-        sample_worker_document.cnic = "123"
         sample_worker_document.is_foreign = False
-        with pytest.raises(ValueError) as exc:
-            sample_worker_document.validate_worker_identification()
+        with pytest.raises(ValidationError) as exc:
+            sample_worker_document.cnic = "12345"
         assert "must be exactly 13 digits" in str(exc.value)
 
     def test_worker_model_validator_foreign_valid(self, sample_worker_document):
-        sample_worker_document.cnic = "P987654321"
         sample_worker_document.is_foreign = True
-        sample_worker_document.validate_worker_identification()
+        sample_worker_document.cnic = "P987654321"
         assert sample_worker_document.cnic == "P987654321"
 
     def test_format_display_id_utility(self):
@@ -134,4 +132,4 @@ class TestWorkerValidationHelpersUnit:
                 date_of_joining=date(2024, 1, 1),
                 department_public_id="dep_001",
             )
-        assert "5 to 30 alphanumeric characters" in str(exc_foreign_regex.value)
+        assert "5-30 alphanumeric characters" in str(exc_foreign_regex.value)

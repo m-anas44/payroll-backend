@@ -1,7 +1,7 @@
 from decimal import Decimal
 from unittest.mock import patch
 
-from app.core.security import get_current_admin_user, get_current_user
+from app.core.security import get_current_admin_user, get_current_operator_user
 from app.schemas.v1.production import ProductionBatchResponse, ProductionListResponse
 import pytest
 
@@ -14,7 +14,7 @@ class TestSubmitProductionEndpointIntegration:
     async def test_submit_production_route_success(
         self, mock_service_create, app, client, sample_admin_user, valid_production_payload, sample_production_response
     ):
-        app.dependency_overrides[get_current_user] = lambda: sample_admin_user
+        app.dependency_overrides[get_current_operator_user] = lambda: sample_admin_user
         mock_service_create.return_value = sample_production_response
 
         response = await client.post("/api/operator/production", json=valid_production_payload)
@@ -24,6 +24,7 @@ class TestSubmitProductionEndpointIntegration:
         assert Decimal(str(data["totalAmount"])) == Decimal("1275.00")
         assert data["status"] == "submitted"
         assert data["productionPublicId"] == "prod_test12345"
+        app.dependency_overrides.clear()
 
 
 class TestSubmitProductionBatchEndpointIntegration:
@@ -34,7 +35,7 @@ class TestSubmitProductionBatchEndpointIntegration:
     async def test_submit_production_batch_route_success(
         self, mock_service_batch, app, client, sample_admin_user, sample_production_response
     ):
-        app.dependency_overrides[get_current_user] = lambda: sample_admin_user
+        app.dependency_overrides[get_current_operator_user] = lambda: sample_admin_user
         mock_service_batch.return_value = (
             ProductionBatchResponse(
                 totalSubmitted=1,
