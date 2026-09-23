@@ -4,6 +4,7 @@ from app.schemas.response import BaseResponse
 from app.schemas.v1.production import (
     ProductionBatchCreateRequest,
     ProductionBatchResponse,
+    ProductionCreateRequest,
     ProductionListResponse,
     ProductionQueryParams,
     ProductionResponse,
@@ -14,6 +15,21 @@ from app.services.v1.admin.production_service import production_service
 from fastapi import APIRouter, Depends, Request, status
 
 router = APIRouter(prefix="/production")
+
+
+@router.post(
+    "",
+    response_model=BaseResponse[ProductionResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit single production entry",
+)
+async def submit_production_entry(
+    request: Request,
+    payload: ProductionCreateRequest,
+    current_user: CurrentAdminUser,
+) -> BaseResponse[ProductionResponse]:
+    result = await production_service.create_entry(payload, current_user)
+    return create_response(data=result, message="Production entry recorded successfully", request=request)
 
 
 @router.post(
@@ -30,6 +46,7 @@ async def submit_production_batch(
     result, dynamic_message = await production_service.create_batch_entries(
         payload, current_user
     )
+    print(f"dynamic_message: {dynamic_message}: {result}")
     return create_response(data=result, message=dynamic_message, request=request)
 
 
@@ -47,10 +64,10 @@ async def get_all_production_entries(
     result = await production_service.get_entries(
         start_date=filters.start_date,
         end_date=filters.end_date,
-        worker_id=filters.worker_id,
-        department_id=filters.department_id,
-        article_id=filters.article_id,
-        operation_id=filters.operation_id,
+        worker_public_id=filters.worker_public_id,
+        department_public_id=filters.department_public_id,
+        article_public_id=filters.article_public_id,
+        operation_public_id=filters.operation_public_id,
         status_filter=filters.status,
         entered_by=filters.entered_by,
         page=filters.page,

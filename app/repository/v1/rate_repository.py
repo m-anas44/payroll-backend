@@ -1,10 +1,10 @@
 from datetime import UTC, datetime
 
+from beanie import PydanticObjectId
+from beanie.operators import Eq, GT, GTE, In, Or
+
 from app.models.rate import Rate
 from app.schemas.index import RateStatus
-from beanie import PydanticObjectId
-from beanie.operators import In, Or
-from loguru import logger
 
 
 class RateRepository:
@@ -12,108 +12,122 @@ class RateRepository:
     async def create_rate(self, rate: Rate) -> Rate:
         return await rate.insert()
 
+    async def get_rate_by_public_id(self, public_id: str) -> Rate | None:
+        return await Rate.find_one(Rate.rate_public_id == public_id)
+
+    async def get_rate_by_identifier(self, identifier: str) -> Rate | None:
+        """Finds rate by rate_public_id or BSON ObjectId."""
+        rate = await Rate.find_one(Rate.rate_public_id == identifier)
+        if not rate and PydanticObjectId.is_valid(identifier):
+            rate = await Rate.get(PydanticObjectId(identifier))
+        return rate
+
     async def get_rate_by_id(self, rate_id: PydanticObjectId) -> Rate | None:
         return await Rate.get(rate_id)
 
-    async def get_active_rate_for_operation(
+    async def get_rates_by_ids(self, ids: list[PydanticObjectId]) -> list[Rate]:
+        if not ids:
+            return []
+        return await Rate.find(In(Rate.id, ids)).to_list()
+
+    async def get_active_rate_for_article_operation(
         self,
+        article_id: PydanticObjectId,
         operation_id: PydanticObjectId,
     ) -> Rate | None:
-        """Finds current open-ended active rate for the given operation tuple."""
+        """Finds currently active rate for an article's specific operation."""
+        now = datetime.now(UTC)
         return await Rate.find_one(
+            Rate.article_id == article_id,
             Rate.operation_id == operation_id,
             Rate.status == RateStatus.ACTIVE,
             Or(
-                Rate.effective_to == None,
-                Rate.effective_to >= datetime.now(UTC),
+                Eq(Rate.effective_to, None),
+                GTE(Rate.effective_to, now),
             ),
             sort=[("effectiveFrom", -1)],
         )
 
     async def get_effective_rate_on_date(
         self,
+        article_id: PydanticObjectId,
         operation_id: PydanticObjectId,
         target_date: datetime,
     ) -> Rate | None:
-        """Lookup active or historical superseded rate for a specific target date."""
-        logger.debug(f"Lookup effective rate for operation {operation_id} on {target_date}")
-        return await Rate.find_one(
-            Rate.operation_id == PydanticObjectId(operation_id),
-            Rate.effective_from <= target_date,
+        """Finds the rate in effect for an (article, operation) pair on a given date."""
+        if target_date.time() == datetime.min.time():
+            lookup_dt = target_date.replace(hour=23, minute=59, second=59, microsecond=999999)
+        else:
+            lookup_dt = target_date
+
+        if lookup_dt.tzinfo is None:
+            lookup_dt = lookup_dt.replace(tzinfo=UTC)
+
+        rate = await Rate.find_one(
+            Rate.article_id == article_id,
+            Rate.operation_id == operation_id,
+            Rate.effective_from <= lookup_dt,
             Or(
-                Rate.effective_to == None,
-                Rate.effective_to >= target_date,
+                Eq(Rate.effective_to, None),
+                GTE(Rate.effective_to, lookup_dt),
             ),
-            In(Rate.status, [RateStatus.ACTIVE, RateStatus.SUPERSEDED]),
+            In(Rate.status, [RateStatus.ACTIVE, RateStatus.SUPERSEDED, "active", "superseded"]),
             sort=[("effectiveFrom", -1)],
         )
 
-    async def get_rate_history(
-        self,
-        operation_id: PydanticObjectId | None = None,
-        status: RateStatus | None = None,
-        skip: int = 0,
-        limit: int = 20,
-    ) -> list[Rate]:
-        """Returns rate revisions history (including SUPERSEDED rates) ordered by effectiveFrom DESC."""
-        conditions = []
-        if operation_id:
-            conditions.append(Rate.operation_id == operation_id)
-        if status:
-            conditions.append(Rate.status == status)
+        # 3. Fallback: If no date-matched rate exists (e.g. rate was created today,
+        # but entering yesterday's tickets), use the currently active rate
+        if not rate:
+            rate = await self.get_active_rate_for_article_operation(article_id, operation_id)
 
-        query = Rate.find(*conditions) if conditions else Rate.find_all()
-        return await query.skip(skip).limit(limit).sort("-effectiveFrom").to_list()
-
-    async def count_rate_history(
-        self,
-        operation_id: PydanticObjectId | None = None,
-        status: RateStatus | None = None,
-    ) -> int:
-        conditions = []
-        if operation_id:
-            conditions.append(Rate.operation_id == operation_id)
-        if status:
-            conditions.append(Rate.status == status)
-
-        query = Rate.find(*conditions) if conditions else Rate.find_all()
-        return await query.count()
+        return rate
 
     async def get_rates(
         self,
+        article_id: PydanticObjectId,
         operation_id: PydanticObjectId | None = None,
         status: RateStatus | None = None,
         skip: int = 0,
         limit: int = 20,
     ) -> list[Rate]:
-        conditions = []
+        conditions = [Rate.article_id == article_id]
         if operation_id:
             conditions.append(Rate.operation_id == operation_id)
         if status:
             conditions.append(Rate.status == status)
 
-        query = Rate.find(*conditions) if conditions else Rate.find_all()
-        return await query.skip(skip).limit(limit).sort("-effectiveFrom").to_list()
+        return (
+            await Rate.find(*conditions)
+            .skip(skip)
+            .limit(limit)
+            .sort("-effectiveFrom")
+            .to_list()
+        )
 
     async def count_rates(
         self,
+        article_id: PydanticObjectId,
         operation_id: PydanticObjectId | None = None,
         status: RateStatus | None = None,
     ) -> int:
-        conditions = []
+        conditions = [Rate.article_id == article_id]
         if operation_id:
             conditions.append(Rate.operation_id == operation_id)
         if status:
             conditions.append(Rate.status == status)
 
-        query = Rate.find(*conditions) if conditions else Rate.find_all()
-        return await query.count()
+        return await Rate.find(*conditions).count()
 
     async def update_rate(self, rate: Rate) -> Rate:
         return await rate.save()
 
     async def delete_rate(self, rate: Rate) -> None:
         await rate.delete()
+
+    async def delete_rates_by_operation(self, operation_id: PydanticObjectId) -> int:
+        """Deletes all active and historical rate records for a given operation."""
+        result = await Rate.find(Rate.operation_id == operation_id).delete()
+        return result.deleted_count if result else 0
 
 
 rate_repository = RateRepository()

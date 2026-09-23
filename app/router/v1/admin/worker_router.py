@@ -1,3 +1,5 @@
+from fastapi import APIRouter, File, Query, Request, UploadFile, status
+
 from app.api.response import create_response
 from app.core.security import CurrentAdminUser
 from app.schemas.index import PoliceVerificationStatus, WorkerStatus
@@ -13,7 +15,6 @@ from app.schemas.v1.worker import (
 )
 from app.services.v1.admin.worker_pdf_service import worker_pdf_service
 from app.services.v1.admin.worker_service import worker_service
-from fastapi import APIRouter, File, Query, Request, UploadFile, status
 
 router = APIRouter(prefix="/workers")
 
@@ -37,7 +38,7 @@ async def create_worker(
     "/batch",
     response_model=BaseResponse[WorkerBatchResponse],
     status_code=status.HTTP_201_CREATED,
-    summary="Bulk import workers from normalized JSON",
+    summary="Bulk import workers from JSON payload",
 )
 async def create_workers_batch(
     request: Request,
@@ -49,43 +50,29 @@ async def create_workers_batch(
     return create_response(data=result, message=message, request=request)
 
 
-@router.post(
-    "/upload",
-    status_code=201,
-    summary="Bulk upload workers via Excel file"
-)
-async def upload_workers(
-    request: Request,
-    file: UploadFile = File(...),
-    current_user: CurrentAdminUser = None,
-):
-    # Depending on your error handler, you might need a custom exception wrapper 
-    # to return the {"errors": [...]} array cleanly to the frontend.
-    result = await worker_service.bulk_upload_workers(file)
-    return create_response(data=result, message=result["message"], request=request)
-
-
 @router.get(
     "",
     response_model=BaseResponse[WorkerListResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get paginated list of workers with optional filters",
+    summary="Get paginated list of workers with filters",
 )
 async def get_workers(
     request: Request,
     current_user: CurrentAdminUser,
     status_filter: WorkerStatus | None = Query(None, alias="status", description="Filter by status"),
-    department_id: str | None = Query(None, alias="departmentId", description="Filter by department ID"),
+    department_public_id: str | None = Query(
+        None, alias="departmentPublicId", description="Filter by department public ID"
+    ),
     police_verification: PoliceVerificationStatus | None = Query(
         None, alias="policeVerification", description="Filter by police verification status"
     ),
-    search: str | None = Query(None, description="Search term for name, CNIC, contact, or skill"),
+    search: str | None = Query(None, description="Search term for name, CNIC, public ID, contact, or skill"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
 ) -> BaseResponse[WorkerListResponse]:
     result = await worker_service.get_workers(
         status_filter=status_filter,
-        department_id=department_id,
+        department_public_id=department_public_id,
         police_verification=police_verification,
         search=search,
         page=page,
@@ -104,7 +91,9 @@ async def export_workers_pdf(
     request: Request,
     current_user: CurrentAdminUser,
     status_filter: WorkerStatus | None = Query(None, alias="status", description="Filter by status"),
-    department_id: str | None = Query(None, alias="departmentId", description="Filter by department ID"),
+    department_public_id: str | None = Query(
+        None, alias="departmentPublicId", description="Filter by department public ID"
+    ),
     police_verification: PoliceVerificationStatus | None = Query(
         None, alias="policeVerification", description="Filter by police verification status"
     ),
@@ -112,7 +101,7 @@ async def export_workers_pdf(
 ) -> BaseResponse[WorkerExportPdfResponse]:
     result = await worker_pdf_service.export_workers_pdf(
         status_filter=status_filter,
-        department_id=department_id,
+        department_public_id=department_public_id,
         police_verification=police_verification,
         search=search,
     )
@@ -124,46 +113,46 @@ async def export_workers_pdf(
 
 
 @router.get(
-    "/{worker_id}",
+    "/{worker_identifier}",
     response_model=BaseResponse[WorkerResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get worker details by ID",
+    summary="Get worker details by public ID or Object ID",
 )
 async def get_worker_by_id(
     request: Request,
-    worker_id: str,
+    worker_identifier: str,
     current_user: CurrentAdminUser,
 ) -> BaseResponse[WorkerResponse]:
-    result = await worker_service.get_worker_by_id(worker_id)
+    result = await worker_service.get_worker_by_id(worker_identifier)
     return create_response(data=result, message="Worker retrieved successfully", request=request)
 
 
 @router.put(
-    "/{worker_id}",
+    "/{worker_identifier}",
     response_model=BaseResponse[WorkerResponse],
     status_code=status.HTTP_200_OK,
-    summary="Update worker details",
+    summary="Update worker details by public ID",
 )
 async def update_worker(
     request: Request,
-    worker_id: str,
+    worker_identifier: str,
     payload: WorkerUpdateRequest,
     current_user: CurrentAdminUser,
 ) -> BaseResponse[WorkerResponse]:
-    result = await worker_service.update_worker(worker_id, payload)
+    result = await worker_service.update_worker(worker_identifier, payload)
     return create_response(data=result, message="Worker updated successfully", request=request)
 
 
 @router.delete(
-    "/{worker_id}",
+    "/{worker_identifier}",
     response_model=BaseResponse[dict[str, str]],
     status_code=status.HTTP_200_OK,
-    summary="Delete a worker by ID",
+    summary="Delete a worker by public ID",
 )
 async def delete_worker(
     request: Request,
-    worker_id: str,
+    worker_identifier: str,
     current_user: CurrentAdminUser,
 ) -> BaseResponse[dict[str, str]]:
-    result = await worker_service.delete_worker(worker_id)
+    result = await worker_service.delete_worker(worker_identifier)
     return create_response(data=result, message="Worker deleted successfully", request=request)

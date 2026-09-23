@@ -1,3 +1,4 @@
+import base64
 import importlib
 import pkgutil
 from contextlib import asynccontextmanager
@@ -5,10 +6,36 @@ from contextlib import asynccontextmanager
 from beanie import Document, init_beanie
 from loguru import logger
 from pymongo import AsyncMongoClient
+from pymongo.encryption_options import AutoEncryptionOpts
 
 import app.models
 from app.core.config import settings
+from app.core.encryption_schemas import get_csfle_schema_map
 from app.models.base import Base
+
+
+def _get_kms_providers() -> dict:
+    """
+    Decodes the 96-byte master key stored as Base64 in Infisical / .env
+    and returns the local KMS provider dictionary for PyMongo.
+    """
+    b64_key = getattr(settings, "MASTER_KEY_BASE64", None)
+    if not b64_key:
+        raise ValueError(
+            "MASTER_KEY_BASE64 is missing. Store this secret in Infisical or your .env file."
+        )
+
+    try:
+        master_key_bytes = base64.b64decode(b64_key)
+    except Exception as exc:
+        raise ValueError(f"Failed to decode MASTER_KEY_BASE64: {exc}") from exc
+
+    if len(master_key_bytes) != 96:
+        raise ValueError(
+            f"Invalid master key length: Expected 96 bytes, received {len(master_key_bytes)} bytes."
+        )
+
+    return {"local": {"key": master_key_bytes}}
 
 
 def get_all_document_models() -> list[type[Document]]:
@@ -69,8 +96,25 @@ async def init_db():
         db_name = (
             settings.PROD_MONGODB_NAME if env == "prod" else settings.DEV_MONGODB_NAME
         )
-
         logger.info(f"Environment: {env.upper()} | DB: {db_name}")
+
+        # 1. Prepare CSFLE KMS credentials and collection schema map
+        kms_providers = _get_kms_providers()
+        schema_map = get_csfle_schema_map(db_name)
+
+        # 2. Configure AutoEncryptionOpts pointing to crypt_shared
+        crypt_path = settings.RESOLVED_CRYPT_SHARED_PATH
+        logger.info(f"Loading Crypt Shared Library from: {crypt_path}")
+
+        auto_encryption_opts = AutoEncryptionOpts(
+            kms_providers=kms_providers,
+            key_vault_namespace="encryption.__keyVault",
+            schema_map=schema_map,
+            crypt_shared_lib_path=crypt_path,
+            crypt_shared_lib_required=True,  # Ensures the in-process library is used without spawning mongocryptd
+        )
+
+        # 3. Initialize AsyncMongoClient with CSFLE options enabled
         client = AsyncMongoClient(
             settings.DB_URI,
             serverSelectionTimeoutMS=10000,
@@ -78,13 +122,16 @@ async def init_db():
             socketTimeoutMS=10000,
             maxPoolSize=10,
             appname=settings.APP_NAME,
+            auto_encryption_opts=auto_encryption_opts,
         )
 
         db = client[db_name]
 
+        # 4. Initialize Beanie ODM
         await init_beanie(database=db, document_models=models)
-        logger.info("Beanie initialized successfully!")
+        logger.info("Beanie initialized successfully with CSFLE transparent encryption!")
 
+        # 5. Run startup seeding routines
         await seed_initial_admin()
 
         yield

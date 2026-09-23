@@ -1,7 +1,10 @@
 from datetime import date
 
+from fastapi import APIRouter, Query, Request, status
+
 from app.api.response import create_response
 from app.core.security import CurrentOperatorUser
+from app.schemas.index import ProductionStatus
 from app.schemas.response import BaseResponse
 from app.schemas.v1.production import (
     ProductionBatchCreateRequest,
@@ -14,9 +17,9 @@ from app.schemas.v1.production import (
 from app.services.v1.operator.operator_production_service import (
     operator_production_service,
 )
-from fastapi import APIRouter, Query, Request, status
 
 router = APIRouter(prefix="/production")
+
 
 @router.post(
     "",
@@ -30,7 +33,11 @@ async def submit_production(
     current_user: CurrentOperatorUser,
 ) -> BaseResponse[ProductionResponse]:
     result = await operator_production_service.create_entry(payload, current_user)
-    return create_response(data=result, message="Production entry submitted successfully", request=request)
+    return create_response(
+        data=result,
+        message="Production entry submitted successfully",
+        request=request,
+    )
 
 
 @router.post(
@@ -52,24 +59,40 @@ async def submit_production_batch(
     "",
     response_model=BaseResponse[ProductionListResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get operator's production submissions",
+    summary="Get operator's production submissions with full filtering",
 )
 async def get_operator_production_entries(
     request: Request,
     current_user: CurrentOperatorUser,
-    production_date: date | None = Query(None, alias="date", description="Filter by production date"),
-    department_id: str | None = Query(None, alias="departmentId", description="Filter by department"),
+    start_date: date | None = Query(None, alias="startDate", description="Filter by start date"),
+    end_date: date | None = Query(None, alias="endDate", description="Filter by end date"),
+    production_date: date | None = Query(None, alias="date", description="Filter by single date"),
+    department_public_id: str | None = Query(None, alias="departmentPublicId"),
+    worker_public_id: str | None = Query(None, alias="workerPublicId", description="Filter by worker"),
+    article_public_id: str | None = Query(None, alias="articlePublicId", description="Filter by article"),
+    operation_public_id: str | None = Query(None, alias="operationPublicId", description="Filter by operation"),
+    status_filter: ProductionStatus | None = Query(None, alias="status", description="Filter by entry status"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
 ) -> BaseResponse[ProductionListResponse]:
     result = await operator_production_service.get_operator_entries(
         current_user=current_user,
+        start_date=start_date,
+        end_date=end_date,
         production_date=production_date,
-        department_id=department_id,
+        department_identifier=department_public_id,
+        worker_public_id=worker_public_id,
+        article_public_id=article_public_id,
+        operation_public_id=operation_public_id,
+        status_filter=status_filter,
         page=page,
         limit=limit,
     )
-    return create_response(data=result, message="Production entries retrieved successfully", request=request)
+    return create_response(
+        data=result,
+        message="Production entries retrieved successfully",
+        request=request,
+    )
 
 
 @router.get(
@@ -84,7 +107,11 @@ async def get_operator_production_entry_by_id(
     current_user: CurrentOperatorUser,
 ) -> BaseResponse[ProductionResponse]:
     result = await operator_production_service.get_operator_entry_by_id(entry_id, current_user)
-    return create_response(data=result, message="Production entry retrieved successfully", request=request)
+    return create_response(
+        data=result,
+        message="Production entry retrieved successfully",
+        request=request,
+    )
 
 
 @router.put(
@@ -100,7 +127,11 @@ async def update_operator_production_entry(
     current_user: CurrentOperatorUser,
 ) -> BaseResponse[ProductionResponse]:
     result = await operator_production_service.update_operator_entry(entry_id, payload, current_user)
-    return create_response(data=result, message="Production entry updated successfully", request=request)
+    return create_response(
+        data=result,
+        message="Production entry updated successfully",
+        request=request,
+    )
 
 
 @router.delete(

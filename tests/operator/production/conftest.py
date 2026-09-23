@@ -1,21 +1,21 @@
-import pytest
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from beanie import PydanticObjectId
 
 from app.models.production_entry import ProductionEntry
-from app.schemas.v1.production import ProductionResponse
 from app.schemas.index import ProductionStatus
+from app.schemas.v1.production import ProductionResponse
+from beanie import PydanticObjectId
+import pytest
 
 
 @pytest.fixture
 def valid_production_payload():
     return {
-        "workerId": "60c72b2f9b1d8b2a3c8e4f88",
-        "departmentId": "60c72b2f9b1d8b2a3c8e4f99",
-        "articleId": "60c72b2f9b1d8b2a3c8e4f77",
-        "operationId": "60c72b2f9b1d8b2a3c8e4f66",
-        "productionDate": "2024-01-15",
+        "workerPublicId": "wrk_12345678",
+        "departmentPublicId": "dept_12345678",
+        "articlePublicId": "art_12345678",
+        "operationPublicId": "op_12345678",
+        "productionDate": "2024-01-15T00:00:00Z",
         "quantity": 50,
         "notes": "Stitched 50 sleeves",
     }
@@ -25,11 +25,12 @@ def valid_production_payload():
 def sample_production_document():
     return ProductionEntry(
         id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f44"),
+        production_public_id="prod_test12345",
         worker_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f88"),
         department_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f99"),
         article_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f77"),
         operation_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f66"),
-        production_date=date(2024, 1, 15),
+        production_date=datetime(2024, 1, 15, 0, 0, 0, tzinfo=timezone.utc),
         quantity=Decimal("50.00"),
         rate_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f55"),
         applied_rate=Decimal("25.50"),
@@ -45,18 +46,24 @@ def sample_production_document():
 @pytest.fixture
 def sample_production_response(sample_production_document):
     return ProductionResponse(
-        _id=str(sample_production_document.id),
-        workerId=str(sample_production_document.worker_id),
-        departmentId=str(sample_production_document.department_id),
-        articleId=str(sample_production_document.article_id),
-        operationId=str(sample_production_document.operation_id),
+        productionPublicId=sample_production_document.production_public_id,
+        workerPublicId="wrk_12345678",
+        workerName="Test Worker",
+        departmentPublicId="dept_12345678",
+        departmentName="Test Dept",
+        articlePublicId="art_12345678",
+        articleNumber="ART-001",
+        operationPublicId="op_12345678",
+        operationName="Test Op",
         productionDate=sample_production_document.production_date,
         quantity=sample_production_document.quantity,
-        rateId=str(sample_production_document.rate_id),
+        ratePublicId="rate_12345678",
         appliedRate=sample_production_document.applied_rate,
         totalAmount=sample_production_document.total_amount,
         status=sample_production_document.status,
-        enteredBy=str(sample_production_document.entered_by),
+        enteredByName="Admin User",
+        enteredByRole="ADMIN",
+        enteredByEmail="admin@example.com",
         notes=sample_production_document.notes,
         createdAt=sample_production_document.created_at,
         updatedAt=sample_production_document.updated_at,

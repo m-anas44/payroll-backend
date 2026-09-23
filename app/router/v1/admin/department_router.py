@@ -1,3 +1,7 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request, status
+
 from app.api.response import create_response
 from app.core.security import CurrentAdminUser
 from app.schemas.index import Status
@@ -9,7 +13,6 @@ from app.schemas.v1.department import (
     DepartmentUpdateRequest,
 )
 from app.services.v1.admin.department_service import department_service
-from fastapi import APIRouter, Query, Request, status
 
 router = APIRouter(prefix="/departments")
 
@@ -26,7 +29,9 @@ async def create_department(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[DepartmentResponse]:
     result = await department_service.create_department(payload)
-    return create_response(data=result, message="Department created successfully", request=request)
+    return create_response(
+        data=result, message="Department created successfully", request=request
+    )
 
 
 @router.get(
@@ -38,10 +43,15 @@ async def create_department(
 async def get_departments(
     request: Request,
     current_user: CurrentAdminUser,
-    status_filter: Status | None = Query(None, alias="status", description="Filter by ACTIVE or INACTIVE status"),
-    search: str | None = Query(None, description="Search term for name or code"),
-    page: int = Query(1, ge=1, description="Page number"),
-    limit: int = Query(20, ge=1, le=100, description="Items per page"),
+    status_filter: Annotated[
+        Status | None,
+        Query(alias="status", description="Filter by ACTIVE or INACTIVE status"),
+    ] = None,
+    search: Annotated[
+        str | None, Query(description="Search term for name, code, or public ID")
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number")] = 1,
+    limit: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 10,
 ) -> BaseResponse[DepartmentListResponse]:
     result = await department_service.get_departments(
         status_filter=status_filter,
@@ -49,14 +59,16 @@ async def get_departments(
         page=page,
         limit=limit,
     )
-    return create_response(data=result, message="Departments retrieved successfully", request=request)
+    return create_response(
+        data=result, message="Departments retrieved successfully", request=request
+    )
 
 
 @router.get(
     "/{department_id}",
     response_model=BaseResponse[DepartmentResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get department details by ID",
+    summary="Get department details by public ID or ID",
 )
 async def get_department_by_id(
     request: Request,
@@ -64,14 +76,16 @@ async def get_department_by_id(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[DepartmentResponse]:
     result = await department_service.get_department_by_id(department_id)
-    return create_response(data=result, message="Department retrieved successfully", request=request)
+    return create_response(
+        data=result, message="Department retrieved successfully", request=request
+    )
 
 
 @router.put(
     "/{department_id}",
     response_model=BaseResponse[DepartmentResponse],
     status_code=status.HTTP_200_OK,
-    summary="Update department details",
+    summary="Update department details by public ID or ID",
 )
 async def update_department(
     request: Request,
@@ -80,14 +94,16 @@ async def update_department(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[DepartmentResponse]:
     result = await department_service.update_department(department_id, payload)
-    return create_response(data=result, message="Department updated successfully", request=request)
+    return create_response(
+        data=result, message="Department updated successfully", request=request
+    )
 
 
 @router.delete(
     "/{department_id}",
     response_model=BaseResponse[dict[str, str]],
     status_code=status.HTTP_200_OK,
-    summary="Delete a department by ID",
+    summary="Delete a department by public ID or ID",
 )
 async def delete_department(
     request: Request,
@@ -95,4 +111,6 @@ async def delete_department(
     current_user: CurrentAdminUser,
 ) -> BaseResponse[dict[str, str]]:
     result = await department_service.delete_department(department_id)
-    return create_response(data=result, message="Department deleted successfully", request=request)
+    return create_response(
+        data=result, message="Department deleted successfully", request=request
+    )
