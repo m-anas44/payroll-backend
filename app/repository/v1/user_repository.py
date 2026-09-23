@@ -13,6 +13,13 @@ class UserRepository:
     async def get_user_by_id(self, user_id: PydanticObjectId) -> User | None:
         return await User.get(user_id)
 
+    async def get_user_by_identifier(self, identifier: str) -> User | None:
+        """Finds user by userPublicId or fallback MongoDB ObjectId."""
+        user = await User.find_one(User.user_public_id == identifier)
+        if not user and PydanticObjectId.is_valid(identifier):
+            user = await User.get(PydanticObjectId(identifier))
+        return user
+
     async def get_users_by_ids(self, ids: list[PydanticObjectId]) -> list[User]:
         if not ids:
             return []

@@ -1,3 +1,5 @@
+from fastapi import APIRouter, Depends
+
 from app.router.v1.admin.dashboard_router import router as admin_dashboard_router
 from app.router.v1.admin.article_router import router as admin_article_router
 from app.router.v1.admin.department_router import router as admin_department_router
@@ -12,12 +14,30 @@ from app.router.v1.admin.rate_router import router as admin_rate_router
 from app.router.v1.admin.worker_router import router as admin_worker_router
 
 # from app.core.middleware.rate_limiter import RateLimiter
-from app.router.v1.auth.auth_router import router as auth_router
+
+# operator routes imports
+from app.router.v1.operator.article_router import (
+    router as operator_article_router,
+)
+from app.router.v1.operator.department_router import (
+    router as operator_department_router,
+)
+from app.router.v1.operator.operation_router import (
+    router as operator_operation_router,
+)
 from app.router.v1.operator.production_router import (
     router as operator_production_router,
 )
+from app.router.v1.operator.production_target_router import (
+    router as operator_target_router,
+)
+from app.router.v1.operator.worker_router import (
+    router as operator_worker_router,
+)
+
+
+from app.router.v1.auth.auth_router import router as auth_router
 from app.router.v1.settings.settings_router import router as settings_router
-from fastapi import APIRouter, Depends
 
 # Initialize the primary application API router
 api_router = APIRouter()
@@ -49,6 +69,11 @@ api_router.include_router(admin_operator_router, prefix="/api/admin", tags=["Adm
 # =====================================================================
 
 api_router.include_router(operator_production_router, prefix="/api/operator", tags=["Operator - Production"])
+api_router.include_router(operator_article_router, prefix="/api/operator", tags=["Operator - Article"])
+api_router.include_router(operator_department_router, prefix="/api/operator", tags=["Operator - Departments"])
+api_router.include_router(operator_operation_router, prefix="/api/operator", tags=["Operator - Operations"])
+api_router.include_router(operator_target_router, prefix="/api/operator", tags=["Operator - Production Targets"])
+api_router.include_router(operator_worker_router, prefix="/api/operator", tags=["Operator - Workers"])
 
 # =====================================================================
 # SETTINGS ROUTES (Admin & Operator)

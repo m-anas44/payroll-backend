@@ -11,7 +11,7 @@ from app.schemas.v1.article import (
 )
 from app.services.v1.admin.article_service import article_service
 
-router = APIRouter(prefix="/articles", tags=["Articles"])
+router = APIRouter(prefix="/articles")
 
 
 @router.post(

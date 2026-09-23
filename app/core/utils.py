@@ -109,3 +109,32 @@ def normalize_contact_number(phone: str | None, is_foreign: bool = False) -> str
             raise ValueError(f"Invalid foreign contact number '{phone}'. Must be 7-15 digits.")
         cleaned = ("+" if has_plus else "") + digits
     return cleaned
+
+
+def generate_secure_password(length: int = 12) -> str:
+    """
+    Generates a cryptographically strong password containing at least 8 characters
+    with uppercase, lowercase, numbers, and special characters.
+    """
+    if length < 8:
+        length = 8
+
+    uppers = string.ascii_uppercase
+    lowers = string.ascii_lowercase
+    digits = string.digits
+    specials = "!@#$%^&*()-_=+"
+
+    # Guarantee at least one character from each required character set
+    password = [
+        secrets.choice(uppers),
+        secrets.choice(lowers),
+        secrets.choice(digits),
+        secrets.choice(specials),
+    ]
+
+    all_chars = uppers + lowers + digits + specials
+    password += [secrets.choice(all_chars) for _ in range(length - 4)]
+
+    # Cryptographically secure shuffle of character ordering
+    secrets.SystemRandom().shuffle(password)
+    return "".join(password)
