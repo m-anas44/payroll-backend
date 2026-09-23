@@ -3,17 +3,21 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
 import jwt
-from app.core.config import settings
-from app.models.user import User
-from app.schemas.index import Status, UserRole
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from beanie import PydanticObjectId
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.config import settings
+from app.models.user import User
+from app.schemas.index import Status, UserRole
+
 ph = PasswordHasher()
 security = HTTPBearer()
+
+# Dummy hash computed once at startup to guarantee constant-time execution during failed logins
+DUMMY_PASSWORD_HASH = ph.hash("DUMMY_CONSTANT_TIME_STRING_TO_PREVENT_SIDE_CHANNELS")
 
 
 def hash_password(password: str) -> str:
@@ -25,6 +29,14 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return ph.verify(hashed_password, plain_password)
     except (VerifyMismatchError, InvalidHashError):
         return False
+
+
+def verify_dummy_password(plain_password: str) -> None:
+    """Consumes Argon2 CPU cycles identically to a real check when a user is not found."""
+    try:
+        ph.verify(DUMMY_PASSWORD_HASH, plain_password)
+    except Exception:
+        pass
 
 
 def create_access_token(user_id: str, role: str) -> str:
@@ -75,7 +87,6 @@ def decode_refresh_token(token: str) -> dict[str, Any] | None:
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
 ) -> User:
-    """Dependency that authenticates both ADMIN and OPERATOR accounts via access token."""
     payload = decode_access_token(credentials.credentials)
     if not payload:
         raise HTTPException(
@@ -109,7 +120,6 @@ async def get_current_user(
 async def get_current_admin_user(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
-    """Restricts routes exclusively to users with the ADMIN role."""
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -121,7 +131,6 @@ async def get_current_admin_user(
 async def get_current_operator_user(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
-    """Restricts routes exclusively to users with the OPERATOR role."""
     if current_user.role != UserRole.OPERATOR:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+from fastapi import HTTPException, status
 
+from app.core.utils import get_current_time
 from app.models.article import Article
 from app.repository.v1.article_repository import article_repository
 from app.schemas.index import Status
@@ -9,8 +10,6 @@ from app.schemas.v1.article import (
     ArticleResponse,
     ArticleUpdateRequest,
 )
-from beanie import PydanticObjectId
-from fastapi import HTTPException, status
 
 
 class ArticleService:
@@ -43,14 +42,8 @@ class ArticleService:
         limit = max(1, min(100, limit))
         skip = (page - 1) * limit
 
-        items = await article_repository.get_articles(
-            search=search,
-            skip=skip,
-            limit=limit,
-        )
-        total = await article_repository.count_articles(
-            search=search,
-        )
+        items = await article_repository.get_articles(search=search, skip=skip, limit=limit)
+        total = await article_repository.count_articles(search=search)
 
         return ArticleListResponse(
             total=total,
@@ -59,20 +52,20 @@ class ArticleService:
             items=[self._to_response(item) for item in items],
         )
 
-    async def get_article_by_id(self, article_id: str) -> ArticleResponse:
-        article = await self._get_article_model(article_id)
+    async def get_article_by_id(self, article_identifier: str) -> ArticleResponse:
+        article = await self._get_article_model(article_identifier)
         return self._to_response(article)
 
     async def update_article(
         self,
-        article_id: str,
+        article_identifier: str,
         payload: ArticleUpdateRequest,
     ) -> ArticleResponse:
-        article = await self._get_article_model(article_id)
+        article = await self._get_article_model(article_identifier)
 
         if payload.article_number and payload.article_number != article.article_number:
             existing = await article_repository.get_article_by_number(payload.article_number)
-            if existing and str(existing.id) != str(article.id):
+            if existing and existing.article_public_id != article.article_public_id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Article with number '{payload.article_number}' already exists.",
@@ -81,47 +74,39 @@ class ArticleService:
 
         if payload.name is not None:
             article.name = payload.name
-
         if payload.description is not None:
             article.description = payload.description
-
         if payload.status is not None:
             article.status = payload.status
 
-        article.updated_at = datetime.now(timezone.utc)
+        article.updated_at = get_current_time()
         updated_article = await article_repository.update_article(article)
-
         return self._to_response(updated_article)
 
-    async def delete_article(self, article_id: str) -> dict[str, str]:
-        article = await self._get_article_model(article_id)
+    async def delete_article(self, article_identifier: str) -> dict[str, str]:
+        article = await self._get_article_model(article_identifier)
         await article_repository.delete_article(article)
         return {"message": f"Article '{article.article_number}' deleted successfully."}
 
-    async def _get_article_model(self, article_id: str) -> Article:
-        if not PydanticObjectId.is_valid(article_id):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid article ID format.",
-            )
-
-        article = await article_repository.get_article_by_id(PydanticObjectId(article_id))
+    async def _get_article_model(self, identifier: str) -> Article:
+        article = await article_repository.get_article_by_identifier(identifier)
         if not article:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Article not found.",
+                detail=f"Article '{identifier}' not found.",
             )
         return article
 
-    def _to_response(self, article: Article) -> ArticleResponse:
+    @staticmethod
+    def _to_response(article: Article) -> ArticleResponse:
         return ArticleResponse(
-            _id=str(article.id),
-            articleNumber=article.article_number,
+            article_public_id=article.article_public_id,
+            article_number=article.article_number,
             name=article.name,
             description=article.description,
             status=article.status,
-            createdAt=article.created_at,
-            updatedAt=article.updated_at,
+            created_at=article.created_at,
+            updated_at=article.updated_at,
         )
 
 

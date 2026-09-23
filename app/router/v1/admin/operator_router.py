@@ -1,33 +1,55 @@
+from fastapi import APIRouter, Query, Request, status
+
 from app.api.response import create_response
 from app.core.security import CurrentAdminUser
 from app.schemas.response import BaseResponse
 from app.schemas.v1.operator import (
     OperatorCreateRequest,
+    OperatorCreateResponse,
     OperatorListResponse,
+    OperatorPasswordRotateResponse,
     OperatorResponse,
     OperatorUpdateRequest,
 )
 from app.services.v1.admin.operator_service import operator_service
-from fastapi import APIRouter, Query, Request, status
 
-router = APIRouter(prefix="/operators", tags=["Admin - Operators"])
+router = APIRouter(prefix="/operators")
 
 
 @router.post(
     "",
-    response_model=BaseResponse[OperatorResponse],
+    response_model=BaseResponse[OperatorCreateResponse],
     status_code=status.HTTP_201_CREATED,
-    summary="Create a new Operator user with assigned departments",
+    summary="Create a new Operator user with auto-generated password",
 )
 async def create_operator(
     request: Request,
     payload: OperatorCreateRequest,
     current_admin: CurrentAdminUser,
-) -> BaseResponse[OperatorResponse]:
+) -> BaseResponse[OperatorCreateResponse]:
     result = await operator_service.create_operator(payload)
     return create_response(
         data=result,
-        message="Operator account created successfully.",
+        message="Operator account created successfully. Please copy the generated password for handover.",
+        request=request,
+    )
+
+
+@router.post(
+    "/{operator_id}/rotate-password",
+    response_model=BaseResponse[OperatorPasswordRotateResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Rotate operator password and invalidate existing sessions",
+)
+async def rotate_operator_password(
+    request: Request,
+    operator_id: str,
+    current_admin: CurrentAdminUser,
+) -> BaseResponse[OperatorPasswordRotateResponse]:
+    result = await operator_service.rotate_operator_password(operator_id)
+    return create_response(
+        data=result,
+        message="Operator password rotated successfully.",
         request=request,
     )
 
@@ -44,6 +66,7 @@ async def get_operators(
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> BaseResponse[OperatorListResponse]:
+    print("current user: ", current_admin)
     result = await operator_service.get_operators(page=page, limit=limit)
     return create_response(
         data=result,
@@ -56,7 +79,7 @@ async def get_operators(
     "/{operator_id}",
     response_model=BaseResponse[OperatorResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get single Operator account by ID",
+    summary="Get single Operator account by public identifier",
 )
 async def get_operator_by_id(
     request: Request,
@@ -75,7 +98,7 @@ async def get_operator_by_id(
     "/{operator_id}",
     response_model=BaseResponse[OperatorResponse],
     status_code=status.HTTP_200_OK,
-    summary="Update Operator account credentials or department assignments",
+    summary="Update Operator profile or assigned department public IDs",
 )
 async def update_operator(
     request: Request,

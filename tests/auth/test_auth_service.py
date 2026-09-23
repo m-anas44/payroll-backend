@@ -58,20 +58,23 @@ class TestAuthServiceUnit:
         assert "inactive" in exc.value.detail.lower()
 
     @pytest.mark.asyncio
+    @patch("app.services.v1.admin.auth_service.create_refresh_token")
     @patch("app.services.v1.admin.auth_service.create_access_token")
     @patch("app.services.v1.admin.auth_service.verify_password")
     @patch("app.services.v1.admin.auth_service.auth_repository.get_user_by_email")
     async def test_login_success_returns_token_and_summary(
-        self, mock_get_user, mock_verify, mock_create_token, valid_login_payload, sample_user
+        self, mock_get_user, mock_verify, mock_create_token, mock_create_refresh, valid_login_payload, sample_user
     ):
         mock_get_user.return_value = sample_user
         mock_verify.return_value = True
         mock_create_token.return_value = "mocked_jwt_token"
+        mock_create_refresh.return_value = ("mocked_refresh_token", "mocked_jti")
 
         req = LoginRequest(**valid_login_payload)
         response = await auth_service.login(req)
 
         assert response.access_token == "mocked_jwt_token"
+        assert response.refresh_token == "mocked_refresh_token"
         assert response.user.email == sample_user.email
         assert response.user.id == str(sample_user.id)
 

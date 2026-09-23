@@ -1,12 +1,13 @@
 from unittest.mock import patch
-import pytest
 
 from app.core.security import get_current_admin_user
 from app.schemas.v1.article import ArticleListResponse
+from fastapi import HTTPException, status
+import pytest
 
 
-class TestCreateArticleEndpointIntegration:
-    """Integration tests for POST /api/admin/articles."""
+class TestArticleRouterIntegration:
+    """Integration tests for /api/admin/articles."""
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.article_router.article_service.create_article")
@@ -18,17 +19,40 @@ class TestCreateArticleEndpointIntegration:
 
         response = await client.post("/api/admin/articles", json=valid_article_payload)
 
-        assert response.status_code == 201
+        assert response.status_code == status.HTTP_201_CREATED
         res_json = response.json()
         assert res_json["success"] is True
         data = res_json["data"]
         assert data["articleNumber"] == "ART-001"
-        assert data["name"] == "Men Denim Jacket"
+        assert data["articlePublicId"] == "art_test12345678901234567"
+        assert "_id" not in data
+        assert "id" not in data
         app.dependency_overrides.clear()
 
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.article_router.article_service.create_article")
+    async def test_create_article_duplicate_raises_400(
+        self, mock_service_create, app, client, mock_admin_user, valid_article_payload
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_create.side_effect = HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Article with number 'ART-001' already exists."
+        )
 
-class TestGetArticlesEndpointIntegration:
-    """Integration tests for GET /api/admin/articles."""
+        response = await client.post("/api/admin/articles", json=valid_article_payload)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        res_json = response.json()
+        assert "already exists" in (res_json.get("message") or res_json.get("detail", ""))
+        app.dependency_overrides.clear()
+
+    @pytest.mark.asyncio
+    async def test_create_article_invalid_payload_raises_422(self, app, client, mock_admin_user):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+
+        response = await client.post("/api/admin/articles", json={"articleNumber": ""})
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.article_router.article_service.get_articles")
@@ -45,18 +69,17 @@ class TestGetArticlesEndpointIntegration:
 
         response = await client.get("/api/admin/articles?search=denim")
 
-        assert response.status_code == 200
+        assert response.status_code == status.HTTP_200_OK
         res_json = response.json()
         assert res_json["success"] is True
         data = res_json["data"]
         assert data["total"] == 1
         assert len(data["items"]) == 1
         assert data["items"][0]["articleNumber"] == "ART-001"
+        assert data["items"][0]["articlePublicId"] == "art_test12345678901234567"
+        assert "_id" not in data["items"][0]
+        assert "id" not in data["items"][0]
         app.dependency_overrides.clear()
-
-
-class TestGetArticleByIdEndpointIntegration:
-    """Integration tests for GET /api/admin/articles/{id}."""
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.article_router.article_service.get_article_by_id")
@@ -66,17 +89,30 @@ class TestGetArticleByIdEndpointIntegration:
         app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
         mock_service_get_id.return_value = sample_article_response
 
-        response = await client.get("/api/admin/articles/60c72b2f9b1d8b2a3c8e4f77")
+        response = await client.get("/api/admin/articles/art_test12345678901234567")
 
-        assert response.status_code == 200
+        assert response.status_code == status.HTTP_200_OK
         res_json = response.json()
         assert res_json["success"] is True
-        assert res_json["data"]["_id"] == "60c72b2f9b1d8b2a3c8e4f77"
+        assert res_json["data"]["articlePublicId"] == "art_test12345678901234567"
+        assert "_id" not in res_json["data"]
+        assert "id" not in res_json["data"]
         app.dependency_overrides.clear()
 
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.article_router.article_service.get_article_by_id")
+    async def test_get_article_by_id_not_found_raises_404(
+        self, mock_service_get_id, app, client, mock_admin_user
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_get_id.side_effect = HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Article 'art_unknown' not found."
+        )
 
-class TestUpdateArticleEndpointIntegration:
-    """Integration tests for PUT /api/admin/articles/{id}."""
+        response = await client.get("/api/admin/articles/art_unknown")
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.article_router.article_service.update_article")
@@ -87,18 +123,34 @@ class TestUpdateArticleEndpointIntegration:
         mock_service_update.return_value = sample_article_response
 
         response = await client.put(
-            "/api/admin/articles/60c72b2f9b1d8b2a3c8e4f77",
+            "/api/admin/articles/art_test12345678901234567",
             json={"name": "Updated Denim Jacket"},
         )
 
-        assert response.status_code == 200
+        assert response.status_code == status.HTTP_200_OK
         res_json = response.json()
         assert res_json["success"] is True
+        assert res_json["data"]["articlePublicId"] == "art_test12345678901234567"
+        assert "_id" not in res_json["data"]
         app.dependency_overrides.clear()
 
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.article_router.article_service.update_article")
+    async def test_update_article_not_found_raises_404(
+        self, mock_service_update, app, client, mock_admin_user
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_update.side_effect = HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Article not found."
+        )
 
-class TestDeleteArticleEndpointIntegration:
-    """Integration tests for DELETE /api/admin/articles/{id}."""
+        response = await client.put(
+            "/api/admin/articles/art_unknown",
+            json={"name": "Updated Jacket"},
+        )
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
     @patch("app.router.v1.admin.article_router.article_service.delete_article")
@@ -108,10 +160,25 @@ class TestDeleteArticleEndpointIntegration:
         app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
         mock_service_delete.return_value = {"message": "Article 'ART-001' deleted successfully."}
 
-        response = await client.delete("/api/admin/articles/60c72b2f9b1d8b2a3c8e4f77")
+        response = await client.delete("/api/admin/articles/art_test12345678901234567")
 
-        assert response.status_code == 200
+        assert response.status_code == status.HTTP_200_OK
         res_json = response.json()
         assert res_json["success"] is True
         assert "deleted successfully" in res_json["data"]["message"]
+        app.dependency_overrides.clear()
+
+    @pytest.mark.asyncio
+    @patch("app.router.v1.admin.article_router.article_service.delete_article")
+    async def test_delete_article_not_found_raises_404(
+        self, mock_service_delete, app, client, mock_admin_user
+    ):
+        app.dependency_overrides[get_current_admin_user] = lambda: mock_admin_user
+        mock_service_delete.side_effect = HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Article not found."
+        )
+
+        response = await client.delete("/api/admin/articles/art_unknown")
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
         app.dependency_overrides.clear()

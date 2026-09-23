@@ -1,19 +1,21 @@
-import pytest
-from datetime import date, datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
+
+import pytest
 from beanie import PydanticObjectId
 
 from app.models.rate import Rate
-from app.schemas.v1.rate import RateResponse
 from app.schemas.index import RateStatus
+from app.schemas.v1.rate import RateResponse
 
 
 @pytest.fixture
 def valid_rate_payload():
     return {
-        "operationId": "60c72b2f9b1d8b2a3c8e4f66",
+        "articlePublicId": "art_derby_101",
+        "operationPublicId": "op_stitch_001",
         "amount": 25.50,
-        "effectiveFrom": "2024-01-01T00:00:00Z",
+        "effectiveFrom": "2026-01-01T00:00:00Z",
         "status": RateStatus.ACTIVE.value,
     }
 
@@ -22,25 +24,31 @@ def valid_rate_payload():
 def sample_rate_document():
     return Rate(
         id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f55"),
+        rate_public_id="rat_001_stitch",
+        article_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f77"),
         operation_id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f66"),
         amount=Decimal("25.50"),
-        effective_from=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        effective_from=datetime(2026, 1, 1, tzinfo=UTC),
         effective_to=None,
         status=RateStatus.ACTIVE,
-        created_at=datetime.now(timezone.utc),
-        updated_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
     )
 
 
 @pytest.fixture
 def sample_rate_response(sample_rate_document):
     return RateResponse(
-        _id=str(sample_rate_document.id),
-        operationId=str(sample_rate_document.operation_id),
+        rate_public_id=sample_rate_document.rate_public_id,
+        article_public_id="art_derby_101",
+        article_number="ART-1011",
+        operation_public_id="op_stitch_001",
+        operation_name="Sleeve Stitching",
+        operation_code="OP-STITCH-01",
         amount=sample_rate_document.amount,
-        effectiveFrom=sample_rate_document.effective_from,
-        effectiveTo=sample_rate_document.effective_to,
+        effective_from=sample_rate_document.effective_from,
+        effective_to=sample_rate_document.effective_to,
         status=sample_rate_document.status,
-        createdAt=sample_rate_document.created_at,
-        updatedAt=sample_rate_document.updated_at,
+        created_at=sample_rate_document.created_at,
+        updated_at=sample_rate_document.updated_at,
     )

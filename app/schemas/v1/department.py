@@ -21,18 +21,17 @@ class DepartmentUpdateRequest(CamelModel):
 
 
 class DepartmentResponse(CamelModel):
-    id: str = Field(..., alias="_id")
+    department_public_id: str
     name: str
     code: str | None = None
     description: str | None = None
     status: Status
-    created_at: datetime = Field(..., alias="createdAt")
-    updated_at: datetime = Field(..., alias="updatedAt")
+    created_at: datetime
+    updated_at: datetime
 
     model_config = ConfigDict(
         from_attributes=True,
         populate_by_name=True,
-        serialize_by_alias=True,
     )
 
 

@@ -1,9 +1,17 @@
-from app.schemas.v1.article import ArticleCreateRequest, ArticleUpdateRequest
+from datetime import datetime, timezone
+
 from app.schemas.index import Status
+from app.schemas.v1.article import (
+    ArticleCreateRequest,
+    ArticleListResponse,
+    ArticleResponse,
+    ArticleUpdateRequest,
+)
+import pytest
 
 
 class TestArticleRequestSchemaUnit:
-    """Unit tests for Article request schema models."""
+    """Unit tests for Article request and response schema models."""
 
     def test_article_create_schema_instantiation(self, valid_article_payload):
         req = ArticleCreateRequest(**valid_article_payload)
@@ -11,8 +19,34 @@ class TestArticleRequestSchemaUnit:
         assert req.name == "Men Denim Jacket"
         assert req.status == Status.ACTIVE
 
+    def test_article_create_schema_defaults(self):
+        req = ArticleCreateRequest(articleNumber="ART-999")
+        assert req.article_number == "ART-999"
+        assert req.name is None
+        assert req.description is None
+        assert req.status == Status.ACTIVE
+
     def test_article_update_schema_partial_instantiation(self):
         req = ArticleUpdateRequest(name="Updated Jacket")
         assert req.name == "Updated Jacket"
         assert req.article_number is None
         assert req.status is None
+
+    def test_article_response_schema_serialization(self, sample_article_response):
+        data = sample_article_response.model_dump(by_alias=True)
+        assert data["articlePublicId"] == "art_test12345678901234567"
+        assert data["articleNumber"] == "ART-001"
+        assert "_id" not in data
+        assert "id" not in data
+
+    def test_article_list_response_schema(self, sample_article_response):
+        list_resp = ArticleListResponse(
+            total=1,
+            page=1,
+            limit=10,
+            items=[sample_article_response],
+        )
+        assert list_resp.total == 1
+        assert len(list_resp.items) == 1
+        data = list_resp.model_dump(by_alias=True)
+        assert data["items"][0]["articlePublicId"] == "art_test12345678901234567"
