@@ -1,30 +1,54 @@
-# Step 1: Use an official Linux environment with Python 3.12
+# Step 1: Use official Debian 12 (bookworm) Linux environment with Python 3.12
 FROM python:3.12-slim
 
-# Step 2: Set the working directory inside the container
+# Step 2: Set working directory
 WORKDIR /app
 
-# Step 3: Install curl and tar to download the MongoDB library from the internet
-RUN apt-get update && apt-get install -y curl tar && rm -rf /var/lib/apt/lists/*
+# Step 3: Install curl and ca-certificates for downloading dependencies securely
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-# Step 4: Download and extract the Linux version of the MongoDB encryption library
-# This downloads the Linux file and puts it inside /app/lib/
-RUN mkdir -p /app/lib && \
-    curl -fsSL https://mongodb.com \
-    | tar -xz --strip-components=2 -C /app/lib/
+# Step 4: Download MongoDB crypt_shared library for Debian 12 (x86_64)
+# This extracts mongo_crypt_v1.so into /app/lib/
+RUN mkdir -p /tmp/crypt /app/lib && \
+    curl -fsSL https://downloads.mongodb.com/linux/mongo_crypt_shared_v1-linux-x86_64-enterprise-debian12-8.0.4.tgz | tar -xz -C /tmp/crypt && \
+    find /tmp/crypt -name "mongo_crypt_v1.so" -exec cp {} /app/lib/mongo_crypt_v1.so \; && \
+    chmod 755 /app/lib/mongo_crypt_v1.so && \
+    rm -rf /tmp/crypt
 
-# Step 5: Install 'uv' inside the container
+# Step 5: Install 'uv' binary from the official image
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# Step 6: Copy dependency configurations and your application code
-COPY pyproject.toml uv.lock ./
-COPY app/ ./app/
+# Step 6: Configure environment variables
+# - Add uv virtualenv (/app/.venv/bin) to PATH so 'uvicorn' and 'python' run out of the box
+# - Point PyMongo CSFLE to the downloaded Linux shared library
+# - Set default PORT for Render / local fallback
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PATH="/app/.venv/bin:$PATH" \
+    CRYPT_SHARED_PATH=/app/lib/mongo_crypt_v1.so \
+    PORT=8000
 
-# Step 7: Sync all dependencies directly into the system Python environment
+# Step 7: Copy dependency files first for layer caching
+COPY pyproject.toml uv.lock ./
+
+# Step 8: Install dependencies into virtual environment without re-installing when code changes
+RUN uv sync --frozen --no-dev --no-install-project
+
+# Step 9: Copy application code
+COPY app/ ./app/
+COPY README.md ./
+
+# Step 10: Final sync to complete installation
 RUN uv sync --frozen --no-dev
 
-# Step 8: Set the environment variable for PyMongo to find the Linux library
-ENV CRYPT_SHARED_PATH=/app/lib/mongo_crypt_v1.so
+# Step 11: Expose default port
+EXPOSE 8000
 
-# Step 9: Start your FastAPI application using the synced environment
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Step 12: Start FastAPI with Uvicorn, dynamically binding to Render's $PORT
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+
