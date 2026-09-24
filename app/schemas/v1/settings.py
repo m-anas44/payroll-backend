@@ -24,6 +24,10 @@ class ChangePasswordResponse(CamelModel):
     message: str = "Password changed successfully."
 
 
+class UserUpdateRequest(CamelModel):
+    name: str = Field(..., min_length=2, max_length=128)
+
+
 class SystemSettingsResponse(CamelModel):
     company_name: str = Field(..., alias="companyName")
     currency_symbol: str = Field(..., alias="currencySymbol")

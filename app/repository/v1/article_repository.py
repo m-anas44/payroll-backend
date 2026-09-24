@@ -1,3 +1,5 @@
+import re
+
 from beanie import PydanticObjectId
 from beanie.odm.queries.find import FindMany
 from beanie.operators import In, Or, RegEx
@@ -69,7 +71,7 @@ class ArticleRepository:
         search: str | None = None,
     ) -> FindMany[Article]:
         if search and search.strip():
-            s = search.strip()
+            s = re.escape(search.strip())
             return Article.find(
                 Or(
                     RegEx(Article.article_number, s, "i"),

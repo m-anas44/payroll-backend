@@ -6,6 +6,7 @@ from app.schemas.v1.settings import (
     ChangePasswordResponse,
     SystemSettingsResponse,
     SystemSettingsUpdateRequest,
+    UserUpdateRequest,
 )
 from app.services.v1.admin.settings_service import settings_service
 from fastapi import APIRouter, Request, status
@@ -28,6 +29,27 @@ async def change_password(
     return create_response(
         data=result,
         message="Password updated successfully.",
+        request=request,
+    )
+
+
+@router.put("/update-profile", response_model=BaseResponse, status_code=status.HTTP_200_OK, summary="Update profile for authenticated user (Admin or Operator)")
+async def update_profile(
+    request: Request,
+    payload: UserUpdateRequest,
+    current_user: CurrentUser,
+) -> BaseResponse:
+    updated = await settings_service.update_profile(current_user, payload)
+    if not updated:
+        return create_response(
+            message="No changes to update.",
+            success=False,
+            request=request,
+        )
+
+    return create_response(
+        message="Profile updated successfully.",
+        success=True,
         request=request,
     )
 

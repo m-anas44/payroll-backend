@@ -22,14 +22,12 @@ async def get_operator_departments(
     current_user: CurrentOperatorUser,
 ) -> BaseResponse[DepartmentListResponse]:
     user_dept_ids = current_user.department_ids or []
-    print("user dept ids: ", user_dept_ids)
     if not user_dept_ids:
         empty_data = DepartmentListResponse(total=0, page=1, limit=100, items=[])
         return create_response(data=empty_data, message="No departments assigned", request=request)
 
     # Resolve directly from database by operator's assigned ObjectIds
     departments = await department_repository.get_departments_by_ids(user_dept_ids)
-    print("department we got: ", departments)
     active_depts = [d for d in departments if d.status == Status.ACTIVE]
 
     response_items = [

@@ -36,8 +36,24 @@ class TestArticleRequestSchemaUnit:
         data = sample_article_response.model_dump(by_alias=True)
         assert data["articlePublicId"] == "art_test12345678901234567"
         assert data["articleNumber"] == "ART-001"
+        assert data["totalOperations"] == 0
+        assert data["totalWorkers"] == 0
         assert "_id" not in data
         assert "id" not in data
+
+    def test_article_response_schema_with_custom_stats(self):
+        resp = ArticleResponse(
+            article_public_id="art_123",
+            article_number="ART-100",
+            status=Status.ACTIVE,
+            total_operations=4,
+            total_workers=9,
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
+        )
+        data = resp.model_dump(by_alias=True)
+        assert data["totalOperations"] == 4
+        assert data["totalWorkers"] == 9
 
     def test_article_list_response_schema(self, sample_article_response):
         list_resp = ArticleListResponse(
@@ -50,3 +66,5 @@ class TestArticleRequestSchemaUnit:
         assert len(list_resp.items) == 1
         data = list_resp.model_dump(by_alias=True)
         assert data["items"][0]["articlePublicId"] == "art_test12345678901234567"
+        assert data["items"][0]["totalOperations"] == 0
+        assert data["items"][0]["totalWorkers"] == 0

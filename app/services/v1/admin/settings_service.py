@@ -8,6 +8,7 @@ from app.schemas.v1.settings import (
     ChangePasswordResponse,
     SystemSettingsResponse,
     SystemSettingsUpdateRequest,
+    UserUpdateRequest
 )
 from fastapi import HTTPException, status
 
@@ -30,12 +31,25 @@ class SettingsService:
             )
 
         current_user.password_hash = hash_password(payload.new_password)
+        # Invalidate active refresh tokens to force re-authentication across all devices
+        current_user.current_refresh_jti = None
         await user_repository.update_user(current_user)
 
         return ChangePasswordResponse(
             success=True,
             message="Password changed successfully.",
         )
+
+    async def update_profile(
+        self, current_user: User, payload: UserUpdateRequest
+    ) -> bool:
+        if current_user.name == payload.name:
+            return False
+
+        current_user.name = payload.name
+        await user_repository.update_user(current_user)
+
+        return True
 
     async def get_system_settings(self) -> SystemSettingsResponse:
         setting = await settings_repository.get_settings()

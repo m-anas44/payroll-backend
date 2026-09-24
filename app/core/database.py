@@ -93,9 +93,7 @@ async def init_db():
         logger.info(f"Initializing Beanie with models: {[model.__name__ for model in models]}")
 
         env = getattr(settings, "ENVIRONMENT", "dev").lower()
-        db_name = (
-            settings.PROD_MONGODB_NAME if env == "prod" else settings.DEV_MONGODB_NAME
-        )
+        db_name = settings.DB_NAME
         logger.info(f"Environment: {env.upper()} | DB: {db_name}")
 
         # 1. Prepare CSFLE KMS credentials and collection schema map

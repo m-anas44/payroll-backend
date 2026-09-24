@@ -140,3 +140,123 @@ class TestProductionServiceUnit:
 
         assert "Successfully updated status" in res["message"]
         mock_bulk_update.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @patch("app.services.v1.admin.production_service.article_repository.get_article_by_identifier", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.production_repository.get_entry_by_identifier", new_callable=AsyncMock)
+    async def test_update_entry_changing_article_raises_400(
+        self, mock_get_entry, mock_get_article, sample_production_document
+    ):
+        mock_get_entry.return_value = sample_production_document
+        different_article = MagicMock(id=PydanticObjectId())
+        mock_get_article.return_value = different_article
+
+        payload = ProductionUpdateRequest(articlePublicId="art_different")
+        with pytest.raises(HTTPException) as exc:
+            await production_service.update_entry("prod_test12345", payload)
+
+        assert exc.value.status_code == 400
+        assert "Article cannot be changed once production is recorded." in exc.value.detail
+
+    @pytest.mark.asyncio
+    @patch("app.services.v1.admin.production_service.operation_repository.get_operation_by_identifier", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.production_repository.get_entry_by_identifier", new_callable=AsyncMock)
+    async def test_update_entry_changing_operation_raises_400(
+        self, mock_get_entry, mock_get_op, sample_production_document
+    ):
+        mock_get_entry.return_value = sample_production_document
+        different_op = MagicMock(id=PydanticObjectId())
+        mock_get_op.return_value = different_op
+
+        payload = ProductionUpdateRequest(operationPublicId="op_different")
+        with pytest.raises(HTTPException) as exc:
+            await production_service.update_entry("prod_test12345", payload)
+
+        assert exc.value.status_code == 400
+        assert "Operation cannot be changed once production is recorded." in exc.value.detail
+
+    @pytest.mark.asyncio
+    @patch("app.services.v1.admin.payroll_service.payroll_service.auto_reconcile_for_production", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.production_repository.update_entry", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.rate_repository.get_effective_rate_on_date", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.operation_repository.get_operation_by_identifier", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.article_repository.get_article_by_identifier", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.production_repository.get_entry_by_identifier", new_callable=AsyncMock)
+    async def test_update_entry_same_article_op_allows_pieces_and_notes_update(
+        self,
+        mock_get_entry,
+        mock_get_article,
+        mock_get_op,
+        mock_get_rate,
+        mock_update_entry,
+        mock_reconcile,
+        sample_production_document,
+    ):
+        mock_get_entry.return_value = sample_production_document
+        mock_get_article.return_value = MagicMock(id=sample_production_document.article_id)
+        mock_get_op.return_value = MagicMock(id=sample_production_document.operation_id, required_workers=1)
+        mock_get_rate.return_value = MagicMock(id=PydanticObjectId(), amount=Decimal("30.00"))
+        mock_update_entry.side_effect = lambda e: e
+
+        with patch.object(production_service, "_to_enriched_response", new_callable=AsyncMock) as mock_enriched:
+            mock_enriched.return_value = MagicMock(quantity=Decimal(80), notes="Adjusted pieces")
+
+            payload = ProductionUpdateRequest(
+                articlePublicId="art_same",
+                operationPublicId="op_same",
+                quantity=Decimal(80),
+                notes="Adjusted pieces",
+            )
+            res = await production_service.update_entry("prod_test12345", payload)
+
+            assert sample_production_document.quantity == Decimal(80)
+            assert sample_production_document.notes == "Adjusted pieces"
+            assert sample_production_document.total_amount == Decimal("2400.00")
+            mock_update_entry.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @patch("app.services.v1.admin.payroll_service.payroll_service.auto_reconcile_for_production", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.production_repository.update_entry", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.rate_repository.get_effective_rate_on_date", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.production_service.production_repository.get_entry_by_identifier", new_callable=AsyncMock)
+    async def test_update_entry_group_task_pieces_splits_equally_across_workers(
+        self,
+        mock_get_entry,
+        mock_get_rate,
+        mock_update_entry,
+        mock_reconcile,
+        sample_production_document,
+    ):
+        from app.models.production_entry import ProductionWorkerEntry
+        w1_id = PydanticObjectId()
+        w2_id = PydanticObjectId()
+        w3_id = PydanticObjectId()
+
+        sample_production_document.is_group_task = True
+        sample_production_document.total_group_quantity = Decimal(60)
+        sample_production_document.quantity = Decimal(60)
+        sample_production_document.workers = [
+            ProductionWorkerEntry(workerId=w1_id, quantity=Decimal(20), effectiveRate=Decimal("10.00"), earnedAmount=Decimal("200.00")),
+            ProductionWorkerEntry(workerId=w2_id, quantity=Decimal(20), effectiveRate=Decimal("10.00"), earnedAmount=Decimal("200.00")),
+            ProductionWorkerEntry(workerId=w3_id, quantity=Decimal(20), effectiveRate=Decimal("10.00"), earnedAmount=Decimal("200.00")),
+        ]
+        sample_production_document.total_amount = Decimal("600.00")
+        mock_get_entry.return_value = sample_production_document
+        mock_get_rate.return_value = MagicMock(id=PydanticObjectId(), amount=Decimal("10.00"))
+        mock_update_entry.side_effect = lambda e: e
+
+        with patch.object(production_service, "_to_enriched_response", new_callable=AsyncMock) as mock_enriched:
+            mock_enriched.return_value = MagicMock()
+
+            # Update pieces from 60 to 90
+            payload = ProductionUpdateRequest(quantity=Decimal(90))
+            await production_service.update_entry("prod_test12345", payload)
+
+            assert sample_production_document.quantity == Decimal(90)
+            assert sample_production_document.total_group_quantity == Decimal(90)
+            assert len(sample_production_document.workers) == 3
+            assert sample_production_document.workers[0].quantity == Decimal(30)
+            assert sample_production_document.workers[1].quantity == Decimal(30)
+            assert sample_production_document.workers[2].quantity == Decimal(30)
+            assert sample_production_document.total_amount == Decimal("900.00")
+

@@ -25,6 +25,14 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
+    # Rate Limiting
+    RATE_LIMIT_ENABLED: bool = True
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 10
+    DEFAULT_RATE_LIMIT_PER_MINUTE: int = 60
+
+    # CORS
+    CORS_ALLOWED_ORIGINS: str
+
     # CSFLE Variables
     DEK_ID: str
     MASTER_KEY_BASE64: str
@@ -33,9 +41,14 @@ class Settings(BaseSettings):
 
     @computed_field
     @property
+    def ALLOWED_ORIGINS(self) -> list[str]:
+        return [orig.strip() for orig in self.CORS_ALLOWED_ORIGINS.split(",") if orig.strip()]
+
+    @computed_field
+    @property
     def DB_NAME(self) -> str:
         """Dynamically selects the database based on the active environment."""
-        if self.ENVIRONMENT.lower() == "production":
+        if self.ENVIRONMENT.lower() in ("production", "prod"):
             return self.PROD_MONGODB_NAME
         return self.DEV_MONGODB_NAME
 

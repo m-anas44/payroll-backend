@@ -5,7 +5,7 @@ from beanie import PydanticObjectId
 
 from app.models.user import User
 from app.schemas.index import Status, UserRole
-from app.schemas.v1.operator import OperatorResponse
+from app.schemas.v1.operator import OperatorCreateResponse, OperatorResponse
 
 
 @pytest.fixture
@@ -13,8 +13,7 @@ def valid_operator_payload():
     return {
         "name": "Operator Jane",
         "email": "operator.jane@example.com",
-        "password": "Password123!",
-        "departmentIds": ["60c72b2f9b1d8b2a3c8e4f99"],
+        "departmentPublicIds": ["dep_test12345678901234567"],
         "status": Status.ACTIVE.value,
     }
 
@@ -23,6 +22,7 @@ def valid_operator_payload():
 def sample_operator_document():
     return User(
         id=PydanticObjectId("60c72b2f9b1d8b2a3c8e4f11"),
+        user_public_id="usr_op12345678901234567",
         name="Operator Jane",
         email="operator.jane@example.com",
         password_hash="mock_hashed_pw",
@@ -37,13 +37,22 @@ def sample_operator_document():
 @pytest.fixture
 def sample_operator_response(sample_operator_document):
     return OperatorResponse(
-        _id=str(sample_operator_document.id),
+        user_public_id="usr_op12345678901234567",
         name=sample_operator_document.name,
         email=sample_operator_document.email,
         role=sample_operator_document.role,
         status=sample_operator_document.status,
-        departmentIds=[str(d) for d in sample_operator_document.department_ids],
-        departmentNames=["Assembly"],
-        createdAt=sample_operator_document.created_at,
-        updatedAt=sample_operator_document.updated_at,
+        department_public_ids=["dep_test12345678901234567"],
+        department_names=["Assembly"],
+        created_at=sample_operator_document.created_at,
+        updated_at=sample_operator_document.updated_at,
     )
+
+
+@pytest.fixture
+def sample_operator_create_response(sample_operator_response):
+    return OperatorCreateResponse(
+        **sample_operator_response.model_dump(),
+        generated_password="GeneratedPass123!",
+    )
+

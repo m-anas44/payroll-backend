@@ -108,7 +108,9 @@ class PayrollService:
     ) -> Payroll:
         payroll = await payroll_repository.get_payroll_by_year_month(
             year=year, month=month
-        ) 
+        )
+        if payroll and payroll.status == PayrollStatus.FINALIZED:
+            return payroll
 
         _, last_day = calendar.monthrange(year, month) 
         period_start = date(year, month, 1) 
@@ -375,7 +377,12 @@ class PayrollService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Associated payroll record not found.",
-            ) 
+            )
+        if payroll.status == PayrollStatus.FINALIZED:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Payroll is '{payroll.status.value}' and cannot be adjusted.",
+            )
         payroll_id: PydanticObjectId = payroll.id 
 
         if payload.working_days is not None:

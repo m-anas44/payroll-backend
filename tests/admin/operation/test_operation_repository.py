@@ -102,6 +102,11 @@ class TestOperationRepositoryUnit:
         assert result == []
 
     @pytest.mark.asyncio
+    async def test_get_operations_by_articles_empty(self):
+        result = await operation_repository.get_operations_by_articles([])
+        assert result == []
+
+    @pytest.mark.asyncio
     @patch.object(Operation, "insert", new_callable=AsyncMock)
     async def test_create_operation(self, mock_insert, sample_operation_document):
         mock_insert.return_value = sample_operation_document

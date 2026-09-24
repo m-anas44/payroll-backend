@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, computed_field
 
 from app.schemas.base import CamelModel
 from app.schemas.index import Status
@@ -26,6 +26,8 @@ class ArticleResponse(CamelModel):
     name: str | None = None
     description: str | None = None
     status: Status
+    total_operations: int = 0
+    total_workers: int = 0
     created_at: datetime
     updated_at: datetime
 

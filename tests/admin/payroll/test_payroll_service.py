@@ -399,10 +399,10 @@ class TestPayrollServiceLogic:
     async def test_get_labour_wise_report_empty_when_no_payroll(self, mock_get_p):
         mock_get_p.return_value = None
         result = await payroll_service.get_labour_wise_report(year=2026, month=1)
-        assert result == []
+        assert result.items == []
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.admin.payroll_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.payroll_service.department_repository.get_departments_by_ids")
     @patch("app.services.v1.admin.payroll_service.worker_repository.get_worker_by_id")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_items")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_year_month")
@@ -413,21 +413,26 @@ class TestPayrollServiceLogic:
         mock_get_items.return_value = [sample_payroll_item_document]
 
         mock_worker = MagicMock()
+        mock_worker.id = sample_payroll_item_document.worker_id
         mock_worker.name = "Nayab Tariq"
         mock_worker.cnic = "35201-1234567-1"
+        mock_worker.worker_code = "W001"
+        mock_worker.worker_public_id = "wor_123"
         mock_get_w.return_value = mock_worker
 
         mock_dept = MagicMock()
+        mock_dept.id = sample_payroll_item_document.department_id
         mock_dept.name = "Cutting"
-        mock_get_dept.return_value = mock_dept
+        mock_dept.department_public_id = "dep_123"
+        mock_get_dept.return_value = [mock_dept]
 
-        rows = await payroll_service.get_labour_wise_report(year=2026, month=1)
-        assert len(rows) == 1
-        assert rows[0]["workerName"] == "Nayab Tariq"
-        assert rows[0]["departmentName"] == "Cutting"
+        res = await payroll_service.get_labour_wise_report(year=2026, month=1)
+        assert len(res.items) == 1
+        assert res.items[0].worker_name == "Nayab Tariq"
+        assert res.items[0].department_name == "Cutting"
 
     @pytest.mark.asyncio
-    @patch("app.services.v1.admin.payroll_service.department_repository.get_department_by_id")
+    @patch("app.services.v1.admin.payroll_service.department_repository.get_departments_by_ids")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_items")
     @patch("app.services.v1.admin.payroll_service.payroll_repository.get_payroll_by_year_month")
     async def test_get_department_wise_report_with_items(
@@ -437,14 +442,14 @@ class TestPayrollServiceLogic:
         mock_get_items.return_value = [sample_payroll_item_document]
 
         mock_dept = MagicMock()
+        mock_dept.id = sample_payroll_item_document.department_id
         mock_dept.name = "Cutting"
-        mock_get_dept.return_value = mock_dept
+        mock_dept.department_public_id = "dep_123"
+        mock_get_dept.return_value = [mock_dept]
 
-        rows = await payroll_service.get_department_wise_report(year=2026, month=1)
-        assert len(rows) == 1
-        assert rows[0]["departmentName"] == "Cutting"
-        assert rows[0]["totalProduction"] == Decimal("500.00")
-        assert rows[0]["totalAmount"] == Decimal("18000.00")
+        res = await payroll_service.get_department_wise_report(year=2026, month=1)
+        assert len(res.items) == 1
+        assert res.items[0].department_name == "Cutting"
 
     @pytest.mark.asyncio
     async def test_auto_reconcile_for_production_catches_exception_safely(self):

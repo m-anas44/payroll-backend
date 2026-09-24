@@ -13,8 +13,6 @@ from app.router.v1.admin.production_target_router import (
 from app.router.v1.admin.rate_router import router as admin_rate_router
 from app.router.v1.admin.worker_router import router as admin_worker_router
 
-# from app.core.middleware.rate_limiter import RateLimiter
-
 # operator routes imports
 from app.router.v1.operator.article_router import (
     router as operator_article_router,
@@ -31,6 +29,9 @@ from app.router.v1.operator.production_router import (
 from app.router.v1.operator.production_target_router import (
     router as operator_target_router,
 )
+from app.router.v1.operator.rate_router import (
+    router as operator_rate_router,
+)
 from app.router.v1.operator.worker_router import (
     router as operator_worker_router,
 )
@@ -45,7 +46,6 @@ api_router = APIRouter()
 # =====================================================================
 # ROUTER REGISTRATION
 # =====================================================================
-# dependencies=[Depends(RateLimiter())]
 
 api_router.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
 
@@ -74,6 +74,7 @@ api_router.include_router(operator_department_router, prefix="/api/operator", ta
 api_router.include_router(operator_operation_router, prefix="/api/operator", tags=["Operator - Operations"])
 api_router.include_router(operator_target_router, prefix="/api/operator", tags=["Operator - Production Targets"])
 api_router.include_router(operator_worker_router, prefix="/api/operator", tags=["Operator - Workers"])
+api_router.include_router(operator_rate_router, prefix="/api/operator", tags=["Operator - Rates"])
 
 # =====================================================================
 # SETTINGS ROUTES (Admin & Operator)

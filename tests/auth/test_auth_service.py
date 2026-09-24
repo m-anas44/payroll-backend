@@ -76,7 +76,7 @@ class TestAuthServiceUnit:
         assert response.access_token == "mocked_jwt_token"
         assert response.refresh_token == "mocked_refresh_token"
         assert response.user.email == sample_user.email
-        assert response.user.id == str(sample_user.id)
+        assert response.user.user_public_id == sample_user.user_public_id
 
     @pytest.mark.asyncio
     @patch("app.services.v1.admin.auth_service.decode_refresh_token")

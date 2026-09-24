@@ -46,7 +46,6 @@ async def submit_production_batch(
     result, dynamic_message = await production_service.create_batch_entries(
         payload, current_user
     )
-    print(f"dynamic_message: {dynamic_message}: {result}")
     return create_response(data=result, message=dynamic_message, request=request)
 
 

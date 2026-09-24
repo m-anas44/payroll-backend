@@ -1,8 +1,13 @@
+from collections import defaultdict
+
+from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
 from app.core.utils import get_current_time
 from app.models.article import Article
+from app.models.operation import Operation
 from app.repository.v1.article_repository import article_repository
+from app.repository.v1.operation_repository import operation_repository
 from app.schemas.index import Status
 from app.schemas.v1.article import (
     ArticleCreateRequest,
@@ -45,16 +50,39 @@ class ArticleService:
         items = await article_repository.get_articles(search=search, skip=skip, limit=limit)
         total = await article_repository.count_articles(search=search)
 
+        article_ids = [item.id for item in items if item.id is not None]
+        ops_by_article: dict[PydanticObjectId, list[Operation]] = defaultdict(list)
+        if article_ids:
+            operations = await operation_repository.get_operations_by_articles(article_ids)
+            for op in operations:
+                if op.article_id:
+                    ops_by_article[op.article_id].append(op)
+
+        response_items = []
+        for item in items:
+            ops = ops_by_article.get(item.id, []) if item.id else []
+            total_ops = len(ops)
+            total_workers = sum(op.required_workers if op.required_workers is not None else 1 for op in ops)
+            response_items.append(
+                self._to_response(item, total_operations=total_ops, total_workers=total_workers)
+            )
+
         return ArticleListResponse(
             total=total,
             page=page,
             limit=limit,
-            items=[self._to_response(item) for item in items],
+            items=response_items,
         )
 
     async def get_article_by_id(self, article_identifier: str) -> ArticleResponse:
         article = await self._get_article_model(article_identifier)
-        return self._to_response(article)
+        total_ops = 0
+        total_workers = 0
+        if article.id:
+            ops = await operation_repository.get_operations_by_article(article.id)
+            total_ops = len(ops)
+            total_workers = sum(op.required_workers if op.required_workers is not None else 1 for op in ops)
+        return self._to_response(article, total_operations=total_ops, total_workers=total_workers)
 
     async def update_article(
         self,
@@ -81,7 +109,14 @@ class ArticleService:
 
         article.updated_at = get_current_time()
         updated_article = await article_repository.update_article(article)
-        return self._to_response(updated_article)
+
+        total_ops = 0
+        total_workers = 0
+        if updated_article.id:
+            ops = await operation_repository.get_operations_by_article(updated_article.id)
+            total_ops = len(ops)
+            total_workers = sum(op.required_workers if op.required_workers is not None else 1 for op in ops)
+        return self._to_response(updated_article, total_operations=total_ops, total_workers=total_workers)
 
     async def delete_article(self, article_identifier: str) -> dict[str, str]:
         article = await self._get_article_model(article_identifier)
@@ -98,13 +133,19 @@ class ArticleService:
         return article
 
     @staticmethod
-    def _to_response(article: Article) -> ArticleResponse:
+    def _to_response(
+        article: Article,
+        total_operations: int = 0,
+        total_workers: int = 0,
+    ) -> ArticleResponse:
         return ArticleResponse(
             article_public_id=article.article_public_id,
             article_number=article.article_number,
             name=article.name,
             description=article.description,
             status=article.status,
+            total_operations=total_operations,
+            total_workers=total_workers,
             created_at=article.created_at,
             updated_at=article.updated_at,
         )

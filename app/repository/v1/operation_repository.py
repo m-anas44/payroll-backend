@@ -25,6 +25,14 @@ class OperationRepository:
         """Fetch all operations belonging to a specific article."""
         return await Operation.find(Operation.article_id == article_id).to_list()
 
+    async def get_operations_by_articles(
+        self, article_ids: list[PydanticObjectId]
+    ) -> list[Operation]:
+        """Fetch all operations belonging to multiple articles."""
+        if not article_ids:
+            return []
+        return await Operation.find(In(Operation.article_id, article_ids)).to_list()
+
     async def get_operation_by_public_id(self, public_id: str) -> Operation | None:
         return await Operation.find_one(Operation.operation_public_id == public_id)
 

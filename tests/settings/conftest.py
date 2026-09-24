@@ -9,7 +9,7 @@ from beanie import PydanticObjectId
 
 @pytest.fixture
 def hashed_test_password() -> str:
-    return hash_password("oldPassword123")
+    return hash_password("oldPassword123!")
 
 
 @pytest.fixture
@@ -39,8 +39,8 @@ def sample_admin_with_password(mock_object_id, hashed_test_password):
 @pytest.fixture
 def valid_change_password_payload():
     return {
-        "currentPassword": "oldPassword123",
-        "newPassword": "newSecretPassword456",
+        "currentPassword": "oldPassword123!",
+        "newPassword": "newSecretPassword456!",
     }
 
 

@@ -7,7 +7,13 @@ from fastapi import HTTPException, status
 
 from app.core.security import get_current_admin_user
 from app.schemas.index import PayrollStatus
-from app.schemas.v1.payroll import MonthlyPayrollListResponse
+from app.schemas.v1.payroll import (
+    DepartmentWiseReportItem,
+    DepartmentWiseReportResponse,
+    LabourWiseReportItem,
+    LabourWiseReportResponse,
+    MonthlyPayrollListResponse,
+)
 
 
 class TestPayrollRouterIntegration:
@@ -107,7 +113,7 @@ class TestPayrollRouterIntegration:
         res_json = response.json()
         assert res_json["success"] is True
         assert res_json["data"]["payrollPublicId"] == "prl_test12345"
-        mock_gen.assert_called_once_with(year=2026, month=1)
+        mock_gen.assert_called_once_with(year=2026, month=1, generated_by_user_id=sample_admin_user.id)
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
@@ -225,7 +231,19 @@ class TestPayrollRouterIntegration:
         self, mock_report, app, client, sample_admin_user
     ):
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
-        mock_report.return_value = [{"workerName": "Nayab", "grossAmount": 10000.0}]
+        mock_report.return_value = LabourWiseReportResponse(
+            month="2026-01",
+            year=2026,
+            items=[
+                LabourWiseReportItem(
+                    workerPublicId="wor_1",
+                    workerCode="W-1",
+                    workerName="Nayab",
+                    departmentName="Cutting",
+                    grossAmount=Decimal("10000.00"),
+                )
+            ],
+        )
 
         response = await client.get("/api/admin/payroll/reports/labour-wise?month=2026-01")
 
@@ -242,7 +260,17 @@ class TestPayrollRouterIntegration:
         self, mock_report, app, client, sample_admin_user
     ):
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
-        mock_report.return_value = [{"departmentName": "Cutting", "totalWorkers": 5}]
+        mock_report.return_value = DepartmentWiseReportResponse(
+            month="2026-01",
+            year=2026,
+            items=[
+                DepartmentWiseReportItem(
+                    departmentPublicId="dep_1",
+                    departmentName="Cutting",
+                    totalWorkers=5,
+                )
+            ],
+        )
 
         response = await client.get("/api/admin/payroll/reports/department-wise?month=2026-01")
 
@@ -275,7 +303,11 @@ class TestPayrollRouterIntegration:
         self, mock_report, mock_settings, mock_pdf, app, client, sample_admin_user
     ):
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
-        mock_report.return_value = []
+        mock_report.return_value = LabourWiseReportResponse(
+            month="2026-01",
+            year=2026,
+            items=[],
+        )
         mock_settings.return_value = MagicMock(company_name="Test", currency_code="PKR", currency_symbol="Rs.")
         buf = BytesIO(b"%PDF-mock-pdf-content")
         mock_pdf.return_value = buf
@@ -295,7 +327,11 @@ class TestPayrollRouterIntegration:
         self, mock_report, mock_settings, mock_pdf, app, client, sample_admin_user
     ):
         app.dependency_overrides[get_current_admin_user] = lambda: sample_admin_user
-        mock_report.return_value = []
+        mock_report.return_value = DepartmentWiseReportResponse(
+            month="2026-01",
+            year=2026,
+            items=[],
+        )
         mock_settings.return_value = MagicMock(company_name="Test", currency_code="PKR", currency_symbol="Rs.")
         buf = BytesIO(b"%PDF-mock-pdf-content")
         mock_pdf.return_value = buf

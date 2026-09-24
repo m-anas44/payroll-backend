@@ -15,6 +15,7 @@ os.environ.setdefault("FIRST_ADMIN_NAME", "Test Admin")
 os.environ.setdefault("FIRST_ADMIN_EMAIL", "admin@example.com")
 os.environ.setdefault("FIRST_ADMIN_PASSWORD", "testpassword123")
 os.environ.setdefault("JWT_SECRET", "test-secret-key-12345")
+os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 
 from app.main import app as fastapi_app
 
@@ -69,6 +70,20 @@ def sample_admin_user(mock_object_id):
 @pytest.fixture
 def mock_admin_user(sample_admin_user):
     return sample_admin_user
+
+
+@pytest.fixture
+def sample_operator_user(mock_object_id):
+    user = MagicMock(spec=User)
+    user.id = PydanticObjectId(mock_object_id)
+    user.user_public_id = "usr_operator12345"
+    user.name = "Operator User"
+    user.email = "operator@example.com"
+    user.password_hash = "mock_hashed_password"
+    user.role = UserRole.OPERATOR
+    user.status = Status.ACTIVE
+    user.department_ids = [PydanticObjectId("60c72b2f9b1d8b2a3c8e4f99")]
+    return user
 
 
 @pytest.fixture

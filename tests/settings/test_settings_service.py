@@ -17,10 +17,12 @@ class TestSettingsService:
         self, mock_update, sample_user_with_password, valid_change_password_payload
     ):
         payload = ChangePasswordRequest(**valid_change_password_payload)
+        sample_user_with_password.current_refresh_jti = "active_jti_to_revoke"
         response = await settings_service.change_password(sample_user_with_password, payload)
 
         assert response.success is True
         assert "Password changed successfully" in response.message
+        assert sample_user_with_password.current_refresh_jti is None
         mock_update.assert_awaited_once_with(sample_user_with_password)
 
     @pytest.mark.asyncio
@@ -29,7 +31,7 @@ class TestSettingsService:
     ):
         payload = ChangePasswordRequest(
             currentPassword="incorrectPassword!",
-            newPassword="newSecretPassword456",
+            newPassword="newSecretPassword456!",
         )
 
         with pytest.raises(HTTPException) as exc_info:
@@ -43,8 +45,8 @@ class TestSettingsService:
         self, sample_user_with_password
     ):
         payload = ChangePasswordRequest(
-            currentPassword="oldPassword123",
-            newPassword="oldPassword123",
+            currentPassword="oldPassword123!",
+            newPassword="oldPassword123!",
         )
 
         with pytest.raises(HTTPException) as exc_info:

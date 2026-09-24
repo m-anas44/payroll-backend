@@ -82,9 +82,20 @@ async def reconcile_payroll(
     current_user: CurrentAdminUser,
     month: str = Query(..., description="Month in YYYY-MM format"), 
 ) -> BaseResponse[PayrollSummaryResponse]:
-    parts = month.split("-") 
-    year = int(parts[0]) 
-    month_int = int(parts[1]) 
+    try:
+        parts = month.strip().split("-")
+        if len(parts) != 2:
+            raise ValueError()
+        year = int(parts[0])
+        month_int = int(parts[1])
+        if not (1900 <= year <= 2100 and 1 <= month_int <= 12):
+            raise ValueError()
+    except (ValueError, IndexError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid month parameter format '{month}'. Month parameter must be in YYYY-MM format (e.g. 2026-09).",
+        )
+
     payroll = await payroll_service.generate_monthly_payroll(
         year=year, month=month_int, generated_by_user_id=current_user.id
     )

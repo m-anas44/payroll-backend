@@ -66,7 +66,6 @@ async def get_operators(
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> BaseResponse[OperatorListResponse]:
-    print("current user: ", current_admin)
     result = await operator_service.get_operators(page=page, limit=limit)
     return create_response(
         data=result,

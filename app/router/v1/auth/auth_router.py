@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Request, status
 
 from app.api.response import create_response
+from app.core.rate_limiter import auth_rate_limiter
 from app.core.security import CurrentUser
 from app.schemas.response import BaseResponse
 from app.schemas.v1.auth import (
@@ -19,6 +20,7 @@ router = APIRouter()
     "/login",
     response_model=BaseResponse[LoginResponse],
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(auth_rate_limiter)],
     summary="User login — returns access token and refresh token",
 )
 async def login(request: Request, payload: LoginRequest) -> BaseResponse[LoginResponse]:
@@ -30,6 +32,7 @@ async def login(request: Request, payload: LoginRequest) -> BaseResponse[LoginRe
     "/refresh",
     response_model=BaseResponse[RefreshResponse],
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(auth_rate_limiter)],
     summary="Exchange a valid refresh token for a new access token",
 )
 async def refresh_token(request: Request, payload: RefreshRequest) -> BaseResponse[RefreshResponse]:

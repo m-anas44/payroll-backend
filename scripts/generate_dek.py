@@ -3,6 +3,7 @@ import asyncio
 import base64
 import os
 import sys
+from loguru import logger
 from pymongo import AsyncMongoClient
 from pymongo.asynchronous.encryption import AsyncClientEncryption
 from dotenv import load_dotenv
@@ -69,23 +70,17 @@ async def generate_or_get_dek(alt_name: str = "payroll-master-dek"):
         if existing_key_doc:
             # existing_key_doc["_id"] is a BSON Binary (Subtype 4)
             existing_uuid = existing_key_doc["_id"].as_uuid()
-            print(f"\n[i] A DEK with alt_name '{alt_name}' already exists.")
-            print(f"    DEK_ID={existing_uuid}")
-            print("    No new key created. You can use this DEK_ID in your configuration.\n")
             await client.close()
             return str(existing_uuid)
 
         # 2. Create a new Data Encryption Key (DEK)
-        print(f"\n[+] Generating a new DEK with alt_name '{alt_name}'...")
         dek_binary = await client_encryption.create_data_key(
             kms_provider="local",
             key_alt_names=[alt_name],
         )
 
         clean_uuid = str(dek_binary.as_uuid())
-        print("✅ New DEK generated successfully!")
-        print(f"    DEK_ID={clean_uuid}")
-        print("\n👉 Copy this DEK_ID and add it to your .env or Infisical dashboard.\n")
+        logger.info("✅ New DEK generated successfully!")
 
         await client.close()
         return clean_uuid
