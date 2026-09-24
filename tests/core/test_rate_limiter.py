@@ -81,3 +81,21 @@ class TestRateLimiter:
         # Should never raise when disabled
         for _ in range(5):
             await limiter(req, resp)
+
+    @pytest.mark.asyncio
+    async def test_rate_limiter_dynamic_callable_requests(self, monkeypatch):
+        monkeypatch.setattr("app.core.rate_limiter.settings.RATE_LIMIT_ENABLED", True)
+        dynamic_limit = 5
+        limiter = RateLimiter(requests=lambda: dynamic_limit, window_seconds=60)
+
+        assert limiter.requests == 5
+        dynamic_limit = 20
+        assert limiter.requests == 20
+
+    @pytest.mark.asyncio
+    async def test_preconfigured_default_api_rate_limiter_reads_from_settings(self, monkeypatch):
+        from app.core.rate_limiter import default_api_rate_limiter
+
+        monkeypatch.setattr("app.core.rate_limiter.settings.DEFAULT_RATE_LIMIT_PER_MINUTE", 42)
+        assert default_api_rate_limiter.requests == 42
+

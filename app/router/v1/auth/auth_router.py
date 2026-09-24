@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Request, status
 
 from app.api.response import create_response
-from app.core.rate_limiter import auth_rate_limiter
+from app.core.rate_limiter import auth_rate_limiter, default_api_rate_limiter
 from app.core.security import CurrentUser
 from app.schemas.response import BaseResponse
 from app.schemas.v1.auth import (
@@ -44,6 +44,7 @@ async def refresh_token(request: Request, payload: RefreshRequest) -> BaseRespon
     "/logout",
     response_model=BaseResponse[dict[str, bool]],
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(default_api_rate_limiter)],
     summary="Logout — invalidates active server-side refresh session",
 )
 async def logout(request: Request, current_user: CurrentUser) -> BaseResponse[dict[str, bool]]:
@@ -55,6 +56,7 @@ async def logout(request: Request, current_user: CurrentUser) -> BaseResponse[di
     "/me",
     response_model=BaseResponse[UserSummary],
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(default_api_rate_limiter)],
     summary="Get current authenticated user profile",
 )
 async def get_my_profile(request: Request, current_user: CurrentUser) -> BaseResponse[UserSummary]:

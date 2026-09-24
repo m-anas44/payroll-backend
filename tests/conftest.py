@@ -16,6 +16,7 @@ os.environ.setdefault("FIRST_ADMIN_EMAIL", "admin@example.com")
 os.environ.setdefault("FIRST_ADMIN_PASSWORD", "testpassword123")
 os.environ.setdefault("JWT_SECRET", "test-secret-key-12345")
 os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
+os.environ.setdefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173")
 
 from app.main import app as fastapi_app
 
