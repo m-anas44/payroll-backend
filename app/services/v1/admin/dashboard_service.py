@@ -1,6 +1,7 @@
 import asyncio
 import calendar
 from datetime import datetime, timezone
+from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -21,6 +22,7 @@ from app.schemas.v1.dashboard import (
     DashboardKPIs,
     DashboardResponse,
     DepartmentDistributionItem,
+    OperationTargetProgress,
     PayrollFinancialBreakdown,
     TopOperationLeaderboard,
 )
@@ -119,8 +121,15 @@ class DashboardService:
             else asyncio.sleep(0, result=[])
         )
 
-        articles_res, depts_res, ops_res = await asyncio.gather(
-            articles_task, depts_task, ops_task
+        target_article_ids = [t.article_id for t in targets if t.article_id]
+        target_ops_task = (
+            Operation.find(In(Operation.article_id, target_article_ids)).to_list()
+            if target_article_ids
+            else asyncio.sleep(0, result=[])
+        )
+
+        articles_res, depts_res, ops_res, target_ops_res = await asyncio.gather(
+            articles_task, depts_task, ops_task, target_ops_task
         )
 
         # Consistent string-based keying for fast and reliable lookups
@@ -133,6 +142,14 @@ class DashboardService:
         op_map: dict[str, Operation] = {
             str(o.id): o for o in (ops_res or []) if o and o.id
         }
+        for o in (target_ops_res or []):
+            if o and o.id and str(o.id) not in op_map:
+                op_map[str(o.id)] = o
+
+        article_ops_map: dict[str, list[Operation]] = defaultdict(list)
+        for o in (target_ops_res or []):
+            if o and hasattr(o, "article_id") and o.article_id:
+                article_ops_map[str(o.article_id)].append(o)
 
         # 3. Production Data Aggregation
         total_pieces = 0
@@ -144,6 +161,7 @@ class DashboardService:
         }
         dept_agg: dict[str, dict[str, Any]] = {}
         article_produced_pieces: dict[str, int] = {}
+        article_op_produced_pieces: dict[tuple[str, str], int] = defaultdict(int)
         op_agg: dict[str, dict[str, Any]] = {}
 
         for entry in entries:
@@ -181,11 +199,12 @@ class DashboardService:
                 dept_agg[d_id]["workers"].add(str(entry.worker_id))
 
             art_id_str = str(entry.article_id)
+            op_id_str = str(entry.operation_id)
             article_produced_pieces[art_id_str] = (
                 article_produced_pieces.get(art_id_str, 0) + pcs
             )
+            article_op_produced_pieces[(art_id_str, op_id_str)] += pcs
 
-            op_id_str = str(entry.operation_id)
             if op_id_str not in op_agg:
                 op_agg[op_id_str] = {"pieces": 0, "amount": Decimal("0.00")}
             op_agg[op_id_str]["pieces"] += pcs
@@ -222,7 +241,7 @@ class DashboardService:
             )
         department_distribution.sort(key=lambda x: x.pieces, reverse=True)
 
-        # 6. Article Target Progress (with safe null-guards)
+        # 6. Article Target Progress (normalized across all operations for the article)
         article_targets: list[ArticleTargetProgress] = []
         total_target_all = 0
         total_achieved_for_targets = 0
@@ -231,7 +250,35 @@ class DashboardService:
             art = article_map.get(str(t.article_id))
             art_id_str = str(t.article_id)
             target_pcs = int(t.target_quantity or 0)
-            actual_pcs = article_produced_pieces.get(art_id_str, 0)
+
+            ops_for_art = article_ops_map.get(art_id_str, [])
+            total_ops = len(ops_for_art)
+
+            op_progress_list: list[OperationTargetProgress] = []
+
+            if total_ops > 0:
+                # Every operation has a limit of target_pcs.
+                # Compute stage pieces per operation and normalized article progress.
+                total_op_pieces = 0
+                for op in ops_for_art:
+                    op_pcs = article_op_produced_pieces.get((art_id_str, str(op.id)), 0)
+                    total_op_pieces += op_pcs
+                    op_completion = round((op_pcs / target_pcs * 100), 1) if target_pcs > 0 else 0.0
+                    op_pub_id = getattr(op, "operation_public_id", "") or ""
+                    op_name = op.name if (hasattr(op, "name") and isinstance(op.name, str)) else str(getattr(op, "name", "Operation") or "Operation")
+                    op_progress_list.append(
+                        OperationTargetProgress(
+                            operationPublicId=op_pub_id,
+                            operationName=op_name,
+                            targetPieces=target_pcs,
+                            actualPieces=op_pcs,
+                            completionPercentage=op_completion,
+                        )
+                    )
+                # Normalized article output across manufacturing operations
+                actual_pcs = int(round(total_op_pieces / total_ops))
+            else:
+                actual_pcs = article_produced_pieces.get(art_id_str, 0)
 
             total_target_all += target_pcs
             total_achieved_for_targets += min(actual_pcs, target_pcs)
@@ -241,7 +288,7 @@ class DashboardService:
             # Safe attribute extractions resolving unresolved-attribute warnings
             art_pub_id = art.article_public_id if art else ""
             art_num = art.article_number if art else "-"
-            art_name = art.name if (art and art.name) else art_num
+            art_name = art.name if (art and hasattr(art, "name") and isinstance(art.name, str)) else art_num
 
             article_targets.append(
                 ArticleTargetProgress(
@@ -252,6 +299,8 @@ class DashboardService:
                     actualPieces=actual_pcs,
                     completionPercentage=round(completion, 1),
                     isStrict=t.is_strict,
+                    totalOperations=total_ops or 1,
+                    operations=op_progress_list,
                 )
             )
 
@@ -297,12 +346,13 @@ class DashboardService:
         top_operations: list[TopOperationLeaderboard] = []
         for op_id_str, data in op_agg.items():
             op = op_map.get(op_id_str)
-            op_pub_id = op.operation_public_id if op else ""
-            op_name = op.name if op else "Operation"
-            op_code = op.code if (op and op.code) else "OP"
+            op_pub_id = op.operation_public_id if (op and hasattr(op, "operation_public_id") and isinstance(op.operation_public_id, str)) else ""
+            op_name = op.name if (op and hasattr(op, "name") and isinstance(op.name, str)) else "Operation"
+            op_code = op.code if (op and hasattr(op, "code") and isinstance(op.code, str)) else "OP"
 
-            dept = dept_map.get(str(op.department_id)) if (op and op.department_id) else None
-            dept_name = dept.name if dept else "-"
+            dept_id_val = str(op.department_id) if (op and hasattr(op, "department_id") and op.department_id) else ""
+            dept = dept_map.get(dept_id_val) if dept_id_val else None
+            dept_name = dept.name if (dept and hasattr(dept, "name") and isinstance(dept.name, str)) else "-"
 
             top_operations.append(
                 TopOperationLeaderboard(

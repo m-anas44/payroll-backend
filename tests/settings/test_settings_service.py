@@ -22,6 +22,8 @@ class TestSettingsService:
 
         assert response.success is True
         assert "Password changed successfully" in response.message
+        assert "Please log in again with your new password" in response.message
+        assert response.requires_relogin is True
         assert sample_user_with_password.current_refresh_jti is None
         mock_update.assert_awaited_once_with(sample_user_with_password)
 

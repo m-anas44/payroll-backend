@@ -28,6 +28,14 @@ class DepartmentDistributionItem(CamelModel):
     percentage_share: float = Field(default=0.0, alias="percentageShare")
 
 
+class OperationTargetProgress(CamelModel):
+    operation_public_id: str = Field(..., alias="operationPublicId")
+    operation_name: str = Field(..., alias="operationName")
+    target_pieces: int = Field(..., alias="targetPieces")
+    actual_pieces: int = Field(..., alias="actualPieces")
+    completion_percentage: float = Field(..., alias="completionPercentage")
+
+
 class ArticleTargetProgress(CamelModel):
     article_public_id: str = Field(..., alias="articlePublicId")
     article_number: str = Field(..., alias="articleNumber")
@@ -36,6 +44,8 @@ class ArticleTargetProgress(CamelModel):
     actual_pieces: int = Field(..., alias="actualPieces")
     completion_percentage: float = Field(..., alias="completionPercentage")
     is_strict: bool = Field(default=True, alias="isStrict")
+    total_operations: int = Field(default=1, alias="totalOperations")
+    operations: list[OperationTargetProgress] = Field(default_factory=list)
 
 
 class PayrollFinancialBreakdown(CamelModel):

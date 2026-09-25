@@ -119,7 +119,7 @@ class TestDashboardServiceUnit:
         mock_dept.name = "Cutting"
         mock_dept_find.return_value.to_list = AsyncMock(return_value=[mock_dept])
 
-        mock_op = MagicMock(id=op_id, operation_public_id="op_1", code="PC-1", department_id=dept_id)
+        mock_op = MagicMock(id=op_id, operation_public_id="op_1", code="PC-1", department_id=dept_id, article_id=art_id)
         mock_op.name = "Pattern Cut"
         mock_op_find.return_value.to_list = AsyncMock(return_value=[mock_op])
 
@@ -136,3 +136,94 @@ class TestDashboardServiceUnit:
         assert res.article_targets[0].completion_percentage == 20.0
         assert res.payroll_breakdown.gross_earnings == Decimal("3500.00")
         assert res.payroll_breakdown.net_payable == Decimal("2800.00")
+
+    @pytest.mark.asyncio
+    @patch("app.services.v1.admin.dashboard_service.Payroll.find_one", new_callable=AsyncMock)
+    @patch("app.services.v1.admin.dashboard_service.ProductionEntry.find")
+    @patch("app.services.v1.admin.dashboard_service.ArticleMonthlyTarget.find")
+    @patch("app.services.v1.admin.dashboard_service.Article.find")
+    @patch("app.services.v1.admin.dashboard_service.Department.find")
+    @patch("app.services.v1.admin.dashboard_service.Operation.find")
+    async def test_article_target_progress_normalized_for_multiple_operations(
+        self,
+        mock_op_find,
+        mock_dept_find,
+        mock_art_find,
+        mock_target_find,
+        mock_prod_find,
+        mock_payroll_find,
+    ):
+        mock_payroll_find.return_value = None
+
+        art_id = PydanticObjectId()
+        op1_id = PydanticObjectId()
+        op2_id = PydanticObjectId()
+
+        # 2 operations for ART-387: Cutting and Polishing
+        # Target is 20 pieces. Each operation has 15 pieces recorded.
+        entry1 = MagicMock(
+            id=PydanticObjectId(),
+            article_id=art_id,
+            operation_id=op1_id,
+            department_id=PydanticObjectId(),
+            production_date=datetime(2026, 9, 10, tzinfo=timezone.utc),
+            quantity=Decimal("15"),
+            total_group_quantity=None,
+            is_group_task=False,
+            total_amount=Decimal("150.00"),
+            workers=[],
+            worker_id=PydanticObjectId(),
+        )
+        entry2 = MagicMock(
+            id=PydanticObjectId(),
+            article_id=art_id,
+            operation_id=op2_id,
+            department_id=PydanticObjectId(),
+            production_date=datetime(2026, 9, 12, tzinfo=timezone.utc),
+            quantity=Decimal("15"),
+            total_group_quantity=None,
+            is_group_task=False,
+            total_amount=Decimal("150.00"),
+            workers=[],
+            worker_id=PydanticObjectId(),
+        )
+        mock_prod_find.return_value.to_list = AsyncMock(return_value=[entry1, entry2])
+
+        mock_target = MagicMock()
+        mock_target.article_id = art_id
+        mock_target.target_quantity = Decimal("20")
+        mock_target.is_strict = True
+        mock_target_find.return_value.to_list = AsyncMock(return_value=[mock_target])
+
+        mock_art = MagicMock(id=art_id, article_public_id="art_387", article_number="ART-387")
+        mock_art.name = "Shoe 387"
+        mock_art_find.return_value.to_list = AsyncMock(return_value=[mock_art])
+
+        dept_id = PydanticObjectId()
+        mock_dept = MagicMock(id=dept_id, department_public_id="dep_1")
+        mock_dept.name = "Manufacturing"
+        mock_dept_find.return_value.to_list = AsyncMock(return_value=[mock_dept])
+
+        op1 = MagicMock(id=op1_id, operation_public_id="op_cut", code="CUT", department_id=dept_id, article_id=art_id)
+        op1.name = "Cutting"
+        op2 = MagicMock(id=op2_id, operation_public_id="op_pol", code="POL", department_id=dept_id, article_id=art_id)
+        op2.name = "Polishing"
+        mock_op_find.return_value.to_list = AsyncMock(return_value=[op1, op2])
+
+        res = await dashboard_service.get_dashboard_data(month_str="2026-09")
+
+        assert len(res.article_targets) == 1
+        tgt_item = res.article_targets[0]
+        # Target defined by admin is 20
+        assert tgt_item.target_pieces == 20
+        # Instead of 15 + 15 = 30 (150%), normalized output across the 2 operations is 15 pieces
+        assert tgt_item.actual_pieces == 15
+        assert tgt_item.completion_percentage == 75.0
+        assert tgt_item.total_operations == 2
+        assert len(tgt_item.operations) == 2
+        assert tgt_item.operations[0].actual_pieces == 15
+        assert tgt_item.operations[0].target_pieces == 20
+        assert tgt_item.operations[0].completion_percentage == 75.0
+        assert tgt_item.operations[1].actual_pieces == 15
+        assert tgt_item.operations[1].target_pieces == 20
+        assert tgt_item.operations[1].completion_percentage == 75.0

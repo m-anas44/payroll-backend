@@ -37,7 +37,8 @@ class SettingsService:
 
         return ChangePasswordResponse(
             success=True,
-            message="Password changed successfully.",
+            message="Password changed successfully. Please log in again with your new password.",
+            requires_relogin=True,
         )
 
     async def update_profile(

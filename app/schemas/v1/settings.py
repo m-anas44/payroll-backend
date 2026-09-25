@@ -21,7 +21,8 @@ class ChangePasswordRequest(CamelModel):
 
 class ChangePasswordResponse(CamelModel):
     success: bool = True
-    message: str = "Password changed successfully."
+    message: str = "Password changed successfully. Please log in again with your new password."
+    requires_relogin: bool = True
 
 
 class UserUpdateRequest(CamelModel):
@@ -29,12 +30,12 @@ class UserUpdateRequest(CamelModel):
 
 
 class SystemSettingsResponse(CamelModel):
-    company_name: str = Field(..., alias="companyName")
-    currency_symbol: str = Field(..., alias="currencySymbol")
-    currency_code: str = Field(..., alias="currencyCode")
+    company_name: str
+    currency_symbol: str
+    currency_code: str
 
 
 class SystemSettingsUpdateRequest(CamelModel):
-    company_name: str = Field(..., min_length=2, max_length=150, alias="companyName")
-    currency_symbol: str = Field(..., min_length=1, max_length=10, alias="currencySymbol")
-    currency_code: str = Field(..., min_length=1, max_length=10, alias="currencyCode")
+    company_name: str = Field(..., min_length=2, max_length=150)
+    currency_symbol: str = Field(..., min_length=1, max_length=10)
+    currency_code: str = Field(..., min_length=1, max_length=10)
